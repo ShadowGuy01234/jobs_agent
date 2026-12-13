@@ -21,6 +21,8 @@ from bot.card_renderer import render_follow_up_card, render_opportunity_card
 from config import settings
 from db.database import (
     count_alert_cards_today,
+    count_sends_today,
+    get_auto_send_candidates,
     get_opportunity_evaluation_summary,
     get_pending_follow_ups,
     get_unscored_opportunity_ids,
@@ -29,7 +31,9 @@ from db.database import (
 from discovery.board_tokens import expand_board_tokens
 from discovery.manager import DiscoveryManager
 from heartbeat import run_anti_idle_pulse
+from pipeline.nodes.send_outreach import execute_outreach_send
 from pipeline.orchestrator import PipelineOrchestrator
+from pipeline.state import OpportunityPipelineState
 
 logger = logging.getLogger(__name__)
 
@@ -142,34 +146,42 @@ class OutreachScheduler:
                 except Exception as e:
                     logger.error(f"Error processing opp #{opp_id} during hourly sweep: {e}", exc_info=True)
 
-            # 4. Send cards best-first, respecting the real daily alert ceiling
-            remaining = max(0, settings.MAX_ALERTS_PER_DAY - count_alert_cards_today())
-            if passing and not remaining:
-                logger.info(
-                    f"Daily alert cap reached ({settings.MAX_ALERTS_PER_DAY}); "
-                    f"holding {len(passing)} high-fit card(s) until tomorrow."
-                )
+            # 4. In manual mode, send cards best-first respecting daily alert ceiling.
+            #    In auto-send mode, keep them queued for the daily auto-send batch.
+            if settings.AUTO_SEND_ENABLED:
+                for fit_score, payload in sorted(passing, key=lambda p: p[0], reverse=True):
+                    company_name = payload.get("company_name", "Opportunity")
+                    high_fit_companies.append(f"<b>{html.escape(company_name)}</b> ({fit_score}/100)")
+                    alerts_sent += 1
+            else:
+                remaining = max(0, settings.MAX_ALERTS_PER_DAY - count_alert_cards_today())
+                if passing and not remaining:
+                    logger.info(
+                        f"Daily alert cap reached ({settings.MAX_ALERTS_PER_DAY}); "
+                        f"holding {len(passing)} high-fit card(s) until tomorrow."
+                    )
 
-            for fit_score, payload in sorted(passing, key=lambda p: p[0], reverse=True)[:remaining]:
-                company_name = payload.get("company_name", "Opportunity")
-                high_fit_companies.append(f"<b>{html.escape(company_name)}</b> ({fit_score}/100)")
-                alerts_sent += 1
+                for fit_score, payload in sorted(passing, key=lambda p: p[0], reverse=True)[:remaining]:
+                    company_name = payload.get("company_name", "Opportunity")
+                    high_fit_companies.append(f"<b>{html.escape(company_name)}</b> ({fit_score}/100)")
+                    alerts_sent += 1
 
-                if self.bot_app and settings.TELEGRAM_CHAT_ID:
-                    text, keyboard = render_opportunity_card(payload)
-                    await self._send_telegram(text, reply_markup=keyboard)
-                log_audit(
-                    event_type="alert_card_sent",
-                    message=f"Opportunity card sent for {company_name} ({fit_score}/100)",
-                    payload={"opportunity_id": payload.get("opportunity_id"), "fit_score": fit_score},
-                )
+                    if self.bot_app and settings.TELEGRAM_CHAT_ID:
+                        text, keyboard = render_opportunity_card(payload)
+                        await self._send_telegram(text, reply_markup=keyboard)
+                    log_audit(
+                        event_type="alert_card_sent",
+                        message=f"Opportunity card sent for {company_name} ({fit_score}/100)",
+                        payload={"opportunity_id": payload.get("opportunity_id"), "fit_score": fit_score},
+                    )
 
             # 5. Send hourly report back to Telegram
             if self.bot_app and settings.TELEGRAM_CHAT_ID:
+                label = "Queued for Auto-Send" if settings.AUTO_SEND_ENABLED else "High-Fit Matches Sent"
                 matches_str = (
-                    f"• <b>🎯 High-Fit Matches Sent ({alerts_sent}):</b>\n  " + "\n  ".join(high_fit_companies)
+                    f"• <b>🎯 {label} ({alerts_sent}):</b>\n  " + "\n  ".join(high_fit_companies)
                     if high_fit_companies
-                    else f"• <b>🎯 High-Fit Matches Sent:</b> 0 (Threshold: {settings.MIN_FIT_SCORE}/100)"
+                    else f"• <b>🎯 {label}:</b> 0 (Threshold: {settings.MIN_FIT_SCORE}/100)"
                 )
 
                 hourly_report_msg = (
@@ -190,6 +202,123 @@ class OutreachScheduler:
             await self._send_telegram(
                 f"⚠️ <b>Hourly Discovery Notice:</b> Error scanning <code>{s1}</code>, <code>{s2}</code>: {html.escape(str(e))}"
             )
+
+    async def run_daily_auto_send(self) -> dict[str, Any]:
+        """Daily autonomous outreach dispatch: sends up to AUTO_SEND_MAX_PER_DAY emails.
+
+        Prioritizes verified emails first, then fills any remaining daily quota from other
+        queued opportunities with a valid email, ordered by highest fit_score.
+        """
+        if not settings.AUTO_SEND_ENABLED:
+            logger.info("Auto-send is disabled; skipping daily auto-send.")
+            return {"sent": 0, "failed": 0, "skipped": "disabled"}
+
+        db_path = self.orchestrator.db_path
+        sent_today = count_sends_today(include_dry_run=settings.DRY_RUN, db_path=db_path)
+        daily_cap = (
+            settings.AUTO_SEND_MAX_PER_DAY
+            if settings.DRY_RUN
+            else min(settings.AUTO_SEND_MAX_PER_DAY, settings.MAX_LIVE_SENDS_PER_DAY)
+        )
+        remaining = max(0, daily_cap - sent_today)
+        if remaining == 0:
+            logger.info(f"Daily auto-send quota already reached ({sent_today}/{daily_cap}).")
+            return {"sent": 0, "failed": 0, "skipped": "quota_reached"}
+
+        candidates = get_auto_send_candidates(
+            limit=remaining,
+            min_score=settings.MIN_FIT_SCORE,
+            db_path=db_path,
+        )
+        if not candidates:
+            logger.info("Daily auto-send: no eligible queued opportunities found.")
+            await self._send_telegram(
+                f"📭 <b>Daily Auto-Send ({datetime.now().strftime('%I:%M %p')})</b>\n"
+                f"No eligible queued leads with email addresses ready to send today "
+                f"(Quota: {sent_today}/{daily_cap})."
+            )
+            return {"sent": 0, "failed": 0}
+
+        sent_items: List[dict[str, Any]] = []
+        failed_items: List[dict[str, Any]] = []
+
+        for idx, cand in enumerate(candidates):
+            if idx > 0 and not settings.DRY_RUN and settings.AUTO_SEND_PACING_SECONDS > 0:
+                await asyncio.sleep(settings.AUTO_SEND_PACING_SECONDS)
+
+            opp_id = cand["opportunity_id"]
+            try:
+                res = await self.orchestrator.resume_opportunity(opp_id, action="approve")
+                if not res.get("is_sent") and "No paused checkpoint found" in (res.get("error_message") or ""):
+                    fallback_state = OpportunityPipelineState(
+                        opportunity_id=opp_id,
+                        company_id=cand["company_id"],
+                        thread_id=f"opp_thread_{opp_id}",
+                        db_path=str(db_path),
+                        opportunity_title=cand["title"],
+                        opportunity_type=cand["opportunity_type"],
+                        opportunity_url=cand["url"],
+                        company_name=cand["company_name"],
+                        company_domain=cand.get("company_domain"),
+                        enriched_stage=cand.get("enriched_stage") or "seed",
+                        fit_score=cand["fit_score"],
+                        contact_id=cand["contact_id"],
+                        contact_name=cand["contact_name"],
+                        contact_title=cand.get("contact_title"),
+                        contact_email=cand["contact_email"],
+                        email_confidence=cand.get("email_confidence") or "low_confidence",
+                        draft_id=cand["draft_id"],
+                        draft_subject=cand["draft_subject"],
+                        draft_body=cand["draft_body"],
+                    )
+                    updated = await execute_outreach_send(fallback_state)
+                    res = {"is_sent": updated.is_sent, "error_message": updated.error_message}
+
+                if res.get("is_sent"):
+                    sent_items.append(cand)
+                else:
+                    failed_items.append({**cand, "error": res.get("error_message") or "Unknown error"})
+            except Exception as e:
+                logger.error(f"Auto-send failed for opp #{opp_id}: {e}", exc_info=True)
+                failed_items.append({**cand, "error": str(e)})
+
+        log_audit(
+            event_type="auto_send_batch",
+            message=f"Daily auto-send completed: {len(sent_items)} sent, {len(failed_items)} failed",
+            payload={
+                "sent_ids": [c["opportunity_id"] for c in sent_items],
+                "failed_ids": [c["opportunity_id"] for c in failed_items],
+                "dry_run": settings.DRY_RUN,
+            },
+            db_path=db_path,
+        )
+
+        if self.bot_app and settings.TELEGRAM_CHAT_ID:
+            mode_tag = "🟡 DRY-RUN" if settings.DRY_RUN else "🟢 LIVE SMTP"
+            total_now = sent_today + len(sent_items)
+            lines = [
+                f"🚀 <b>Daily Auto-Send Report ({mode_tag})</b>",
+                f"• <b>Sent Now:</b> {len(sent_items)} | <b>Today's Quota:</b> {total_now}/{daily_cap}",
+                "",
+            ]
+            for i, item in enumerate(sent_items, 1):
+                conf_badge = "✅ Verified" if item.get("email_confidence") == "verified" else "⚠️ Queue Fill"
+                lines.append(
+                    f"{i}. <b>{html.escape(item['company_name'])}</b> ({item['fit_score']}/100) — {conf_badge}\n"
+                    f"   📧 <code>{html.escape(item['contact_email'])}</code>\n"
+                    f"   📝 <i>{html.escape(item['draft_subject'])}</i>"
+                )
+            if failed_items:
+                lines.append("")
+                lines.append(f"⚠️ <b>Failed ({len(failed_items)}):</b>")
+                for f_item in failed_items:
+                    lines.append(
+                        f"• {html.escape(f_item['company_name'])}: {html.escape(str(f_item['error']))}"
+                    )
+            lines.append("\n<i>Tip: Use /sent_today anytime to view today's sent emails.</i>")
+            await self._send_telegram("\n".join(lines))
+
+        return {"sent": len(sent_items), "failed": len(failed_items)}
 
     async def run_follow_up_check(self) -> None:
         """Daily scan for emails sent 5-7 days ago needing Telegram check-ins."""
@@ -239,7 +368,16 @@ class OutreachScheduler:
             replace_existing=True,
         )
 
-        # 2. Daily Follow-Up Check (Runs every morning at 09:30 AM)
+        # 2. Daily Auto-Send Batch (Runs once daily at configured local time)
+        if settings.AUTO_SEND_ENABLED:
+            self.scheduler.add_job(
+                self.run_daily_auto_send,
+                trigger=CronTrigger(hour=settings.AUTO_SEND_HOUR, minute=settings.AUTO_SEND_MINUTE),
+                id="auto_send_job",
+                replace_existing=True,
+            )
+
+        # 3. Daily Follow-Up Check (Runs every morning at 09:30 AM)
         self.scheduler.add_job(
             self.run_follow_up_check,
             trigger=CronTrigger(hour=9, minute=30),

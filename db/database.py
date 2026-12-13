@@ -590,17 +590,150 @@ def record_sent_email(
 
 def count_live_sends_today(db_path: Optional[Path] = None) -> int:
     """Count real (non-dry-run) emails already sent today, for daily pacing safety caps."""
-    today_start = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+    return count_sends_today(include_dry_run=False, db_path=db_path)
+
+
+def count_sends_today(include_dry_run: bool = False, db_path: Optional[Path] = None) -> int:
+    """Count emails recorded in sent_history today (local date)."""
+    with get_db_connection(db_path) as conn:
+        cursor = conn.cursor()
+        if include_dry_run:
+            cursor.execute(
+                """
+                SELECT COUNT(*) FROM sent_history
+                WHERE date(sent_at, 'localtime') = date('now', 'localtime')
+                """
+            )
+        else:
+            cursor.execute(
+                """
+                SELECT COUNT(*) FROM sent_history
+                WHERE date(sent_at, 'localtime') = date('now', 'localtime')
+                  AND (notes IS NULL OR notes NOT LIKE '%Dry Run%')
+                """
+            )
+        return cursor.fetchone()[0]
+
+
+def get_sent_emails_today(db_path: Optional[Path] = None) -> List[Dict[str, Any]]:
+    """Retrieve all emails sent today (local date), newest first, with company & contact info."""
     with get_db_connection(db_path) as conn:
         cursor = conn.cursor()
         cursor.execute(
             """
-            SELECT COUNT(*) FROM sent_history
-            WHERE sent_at >= ? AND (notes IS NULL OR notes NOT LIKE '%Dry Run%')
-            """,
-            (today_start,),
+            SELECT s.id as sent_id, s.opportunity_id, s.recipient_email, s.subject, s.sent_at, s.notes,
+                   o.type as opportunity_type, o.title as opportunity_title,
+                   c.name as company_name,
+                   e.fit_score,
+                   ct.name as contact_name, ct.email_confidence
+            FROM sent_history s
+            JOIN opportunities o ON s.opportunity_id = o.id
+            JOIN companies c ON o.company_id = c.id
+            LEFT JOIN evaluations e ON o.id = e.opportunity_id
+            LEFT JOIN contacts ct ON ct.id = COALESCE(
+                s.contact_id,
+                (SELECT id FROM contacts WHERE company_id = c.id ORDER BY id DESC LIMIT 1)
+            )
+            WHERE date(s.sent_at, 'localtime') = date('now', 'localtime')
+            ORDER BY s.sent_at DESC, s.id DESC
+            """
         )
-        return cursor.fetchone()[0]
+        return [dict(row) for row in cursor.fetchall()]
+
+
+def get_auto_send_candidates(
+    limit: int = 5,
+    cooldown_days: int = 90,
+    min_score: Optional[int] = None,
+    db_path: Optional[Path] = None,
+) -> List[Dict[str, Any]]:
+    """Select queued opportunities eligible for autonomous daily sending.
+
+    Prioritizes verified email addresses first, then fills any remaining slots up to `limit`
+    from other queued candidates that have a valid email address, ordered by highest fit_score.
+    Enforces company cooldown, email deduplication, and at most one send per company.
+    """
+    if limit <= 0:
+        return []
+
+    cutoff = (datetime.now() - timedelta(days=cooldown_days)).strftime("%Y-%m-%d %H:%M:%S")
+    with get_db_connection(db_path) as conn:
+        cursor = conn.cursor()
+        min_score_clause = "AND e.fit_score >= ?" if min_score is not None else ""
+        params: List[Any] = []
+        if min_score is not None:
+            params.append(min_score)
+        params.append(cutoff)
+        # Fetch extra rows to allow per-company deduplication in Python
+        params.append(limit * 5)
+
+        cursor.execute(
+            f"""
+            SELECT o.id as opportunity_id, o.company_id, o.type as opportunity_type, o.title, o.url,
+                   c.name as company_name, c.domain as company_domain, c.stage as enriched_stage,
+                   e.fit_score, e.summary_reasoning,
+                   ct.id as contact_id, ct.name as contact_name, ct.title as contact_title,
+                   ct.email as contact_email, ct.email_confidence, ct.linkedin_url,
+                   d.id as draft_id, d.subject as draft_subject, d.body as draft_body
+            FROM opportunities o
+            JOIN companies c ON o.company_id = c.id
+            JOIN evaluations e ON o.id = e.opportunity_id
+            JOIN contacts ct ON ct.company_id = o.company_id
+            JOIN outreach_drafts d ON d.opportunity_id = o.id
+            WHERE o.status = 'pending_approval'
+              AND e.decision = 'PROCEED'
+              AND ct.id = (
+                  SELECT id FROM contacts
+                  WHERE company_id = o.company_id
+                    AND email IS NOT NULL AND TRIM(email) != '' AND email != 'missing'
+                  ORDER BY CASE email_confidence WHEN 'verified' THEN 0 ELSE 1 END ASC, id DESC
+                  LIMIT 1
+              )
+              AND d.id = (
+                  SELECT id FROM outreach_drafts WHERE opportunity_id = o.id ORDER BY id DESC LIMIT 1
+              )
+              {min_score_clause}
+              AND ct.email IS NOT NULL
+              AND TRIM(ct.email) != ''
+              AND ct.email != 'missing'
+              AND ct.email_confidence != 'missing'
+              AND d.subject IS NOT NULL AND TRIM(d.subject) != ''
+              AND d.body IS NOT NULL AND TRIM(d.body) != ''
+              AND NOT EXISTS (
+                  SELECT 1 FROM sent_history sh
+                  JOIN opportunities o2 ON sh.opportunity_id = o2.id
+                  WHERE o2.company_id = o.company_id AND sh.sent_at >= ?
+              )
+              AND NOT EXISTS (
+                  SELECT 1 FROM sent_history sh2
+                  WHERE LOWER(TRIM(sh2.recipient_email)) = LOWER(TRIM(ct.email))
+              )
+            ORDER BY
+                CASE WHEN ct.email_confidence = 'verified' THEN 0 ELSE 1 END ASC,
+                e.fit_score DESC,
+                CASE WHEN ct.name IS NOT NULL AND ct.name != 'Founding Team' THEN 0 ELSE 1 END ASC,
+                o.created_at DESC,
+                o.id DESC
+            LIMIT ?
+            """,
+            tuple(params),
+        )
+        rows = [dict(row) for row in cursor.fetchall()]
+
+    selected: List[Dict[str, Any]] = []
+    seen_companies: set[int] = set()
+    seen_emails: set[str] = set()
+    for row in rows:
+        cid = row["company_id"]
+        email_key = row["contact_email"].strip().lower()
+        if cid in seen_companies or email_key in seen_emails:
+            continue
+        seen_companies.add(cid)
+        seen_emails.add(email_key)
+        selected.append(row)
+        if len(selected) >= limit:
+            break
+    return selected
 
 
 def count_alert_cards_today(db_path: Optional[Path] = None) -> int:
@@ -636,7 +769,10 @@ def get_pending_follow_ups(
             FROM sent_history s
             JOIN opportunities o ON s.opportunity_id = o.id
             JOIN companies c ON o.company_id = c.id
-            LEFT JOIN contacts ct ON s.contact_id = ct.id
+            LEFT JOIN contacts ct ON ct.id = COALESCE(
+                s.contact_id,
+                (SELECT id FROM contacts WHERE company_id = c.id ORDER BY id DESC LIMIT 1)
+            )
             WHERE s.follow_up_status = 'pending_check'
               AND s.sent_at <= ?
               AND s.sent_at >= ?

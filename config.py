@@ -104,6 +104,34 @@ class Settings(BaseSettings):
         description="Safety cap on real (non-dry-run) emails sent per day from a personal Gmail "
         "account, to keep cold-outreach volume/pacing from tripping spam/rate-limit flags",
     )
+    AUTO_SEND_ENABLED: bool = Field(
+        default=True,
+        description="Automatically send top-scored outreach emails daily without manual approval",
+    )
+    AUTO_SEND_MAX_PER_DAY: int = Field(
+        default=5,
+        ge=1,
+        le=50,
+        description="Maximum number of outreach emails auto-sent per day (verified prioritized first)",
+    )
+    AUTO_SEND_HOUR: int = Field(
+        default=10,
+        ge=0,
+        le=23,
+        description="Hour of day (local time) to execute the daily auto-send batch",
+    )
+    AUTO_SEND_MINUTE: int = Field(
+        default=0,
+        ge=0,
+        le=59,
+        description="Minute of hour (local time) to execute the daily auto-send batch",
+    )
+    AUTO_SEND_PACING_SECONDS: int = Field(
+        default=20,
+        ge=0,
+        le=300,
+        description="Delay in seconds between consecutive live auto-sent emails",
+    )
 
     # Oracle Cloud Anti-Idle Heartbeat
     ORACLE_HEARTBEAT_ENABLED: bool = Field(

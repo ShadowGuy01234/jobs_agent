@@ -20,8 +20,10 @@ from telegram.ext import (
 from bot.card_renderer import render_follow_up_card, render_opportunity_card
 from config import settings
 from db.database import (
+    count_sends_today,
     get_db_connection,
     get_pattern_used_for_contact,
+    get_sent_emails_today,
     get_system_stats,
     log_audit,
     record_pattern_success,
@@ -249,6 +251,7 @@ class TelegramBotController:
             f"Your Chat ID: <code>{user_chat_id}</code>\n\n"
             "<b>Available Commands:</b>\n"
             "• <code>/review</code> — Review all opportunities pending approval\n"
+            "• <code>/sent_today</code> — View all emails sent today\n"
             "• <code>/clear</code> — Clear pending reviews and backlog queue (e.g. <code>/clear reviews</code>)\n"
             "• <code>/status</code> — View discovery & outreach metrics\n"
             "• <code>/profile</code> — View your profile & targeting criteria\n"
@@ -306,6 +309,51 @@ class TelegramBotController:
             "<i>Tip: Send <code>/review</code> to see pending cards.</i>"
         )
         await update.message.reply_text(msg, parse_mode=ParseMode.HTML)
+
+    async def cmd_sent_today(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """Handle /sent_today command — list all emails dispatched today."""
+        if not self.is_authorized(update):
+            return
+
+        sent_rows = get_sent_emails_today()
+        sent_count = count_sends_today(include_dry_run=settings.DRY_RUN)
+        daily_cap = (
+            settings.AUTO_SEND_MAX_PER_DAY
+            if settings.DRY_RUN
+            else min(settings.AUTO_SEND_MAX_PER_DAY, settings.MAX_LIVE_SENDS_PER_DAY)
+        )
+        mode_tag = "🟡 DRY-RUN" if settings.DRY_RUN else "🟢 LIVE SMTP"
+
+        if not sent_rows:
+            stats = get_system_stats()
+            queued = stats.get("opportunities_pending_approval", 0)
+            await update.message.reply_text(
+                f"📭 <b>No emails sent today yet ({mode_tag})</b>\n"
+                f"• <b>Quota:</b> 0/{daily_cap}\n"
+                f"• <b>Queued in pipeline:</b> {queued}\n"
+                f"• <b>Next Auto-Send:</b> {settings.AUTO_SEND_HOUR:02d}:{settings.AUTO_SEND_MINUTE:02d}",
+                parse_mode=ParseMode.HTML,
+            )
+            return
+
+        lines = [
+            f"📬 <b>Emails Sent Today ({mode_tag}) — {sent_count}/{daily_cap}</b>",
+            "",
+        ]
+        for i, row in enumerate(sent_rows, 1):
+            conf = row.get("email_confidence") or "unknown"
+            conf_badge = "✅ Verified" if conf == "verified" else "⚠️ Unverified"
+            score_str = f"{row['fit_score']}/100" if row.get("fit_score") is not None else "N/A"
+            is_dry = row.get("notes") and "Dry Run" in row["notes"]
+            dry_tag = " [Simulated]" if is_dry else ""
+            lines.append(
+                f"{i}. <b>{html.escape(row['company_name'])}</b> ({score_str}) — {conf_badge}{dry_tag}\n"
+                f"   📧 <code>{html.escape(row['recipient_email'])}</code>\n"
+                f"   📝 <i>{html.escape(row['subject'])}</i>\n"
+                f"   🕒 {html.escape(str(row['sent_at']))}"
+            )
+
+        await update.message.reply_text("\n".join(lines), parse_mode=ParseMode.HTML)
 
     async def cmd_profile(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         """Handle /profile command."""
@@ -1117,6 +1165,8 @@ class TelegramBotController:
         app.add_handler(CommandHandler("start", self.cmd_start))
         app.add_handler(CommandHandler("help", self.cmd_start))
         app.add_handler(CommandHandler("review", self.cmd_review))
+        app.add_handler(CommandHandler("sent_today", self.cmd_sent_today))
+        app.add_handler(CommandHandler("senttoday", self.cmd_sent_today))
         app.add_handler(CommandHandler("clear", self.cmd_clear))
         app.add_handler(CommandHandler("purge", self.cmd_clear))
         app.add_handler(CommandHandler("sources", self.cmd_sources))
