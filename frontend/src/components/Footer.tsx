@@ -3,26 +3,26 @@ import { GITHUB_REPO_URL } from '../data/simulationData';
 
 export function Footer() {
   return (
-    <footer className="bg-[#0F1115] py-10 text-white">
-      <div className="mx-auto flex max-w-6xl flex-col justify-between gap-6 px-5 sm:px-8 md:flex-row md:items-center">
+    <footer className="border-t border-[#E2E6EC] bg-[#F4F6F9] py-10 text-[#111827]">
+      <div className="mx-auto flex max-w-[1540px] flex-col justify-between gap-6 px-4 sm:px-8 lg:px-10 md:flex-row md:items-center">
         <div>
           <div className="flex items-center gap-2.5">
-            <span className="font-serif text-base font-medium text-white">Herald</span>
-            <span className="text-[#4B5262]">·</span>
-            <span className="font-mono text-xs text-[#9CA3AF]">MIT License</span>
+            <span className="font-serif text-base font-medium text-[#111827]">Herald</span>
+            <span className="text-[#CBD5E1]">·</span>
+            <span className="font-mono text-xs text-[#6B7280]">MIT License</span>
           </div>
-          <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[#9CA3AF]">
+          <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[#4B5563]">
             Static portfolio showcase &amp; interactive pipeline simulation for Herald. Live
             scraping, LangGraph execution, and Telegram control run on your own machine or VPS.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-5 text-xs text-[#D1D5DB]">
+        <div className="flex flex-wrap items-center gap-5 text-xs text-[#4B5563]">
           <a
             href={`${GITHUB_REPO_URL}/blob/main/docs/ARCHITECTURE.md`}
             target="_blank"
             rel="noreferrer"
-            className="transition-colors hover:text-white"
+            className="transition-colors hover:text-[#111827]"
           >
             Architecture Docs
           </a>
@@ -30,7 +30,7 @@ export function Footer() {
             href={`${GITHUB_REPO_URL}/blob/main/docs/DISCOVERY_SOURCES.md`}
             target="_blank"
             rel="noreferrer"
-            className="transition-colors hover:text-white"
+            className="transition-colors hover:text-[#111827]"
           >
             Discovery Sources
           </a>
@@ -38,7 +38,7 @@ export function Footer() {
             href={`${GITHUB_REPO_URL}/blob/main/docs/DEPLOYMENT_AND_ORACLE.md`}
             target="_blank"
             rel="noreferrer"
-            className="transition-colors hover:text-white"
+            className="transition-colors hover:text-[#111827]"
           >
             Oracle Cloud Guide
           </a>

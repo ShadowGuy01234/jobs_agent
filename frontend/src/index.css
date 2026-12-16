@@ -7,10 +7,10 @@
 
   --color-canvas: #FFFFFF;
   --color-surface-subtle: #F4F6F9;
-  --color-surface-dark: #0F1115;
-  --color-ink: #0F1115;
-  --color-ink-secondary: #4B5262;
-  --color-ink-muted: #767E8F;
+  --color-surface-slate: #1E2430;
+  --color-ink: #111827;
+  --color-ink-secondary: #4B5563;
+  --color-ink-muted: #6B7280;
   --color-hairline: #E2E6EC;
   --color-accent: #E04F26;
   --color-emerald: #0F766E;
@@ -20,7 +20,7 @@
   html {
     font-family: var(--font-sans);
     background-color: #FFFFFF;
-    color: #0F1115;
+    color: #111827;
   }
 
   body {
@@ -28,21 +28,21 @@
   }
 }
 
-/* Crisp architectural cool drafting grid (zero sepia) */
+/* Crisp architectural cool drafting grid */
 .bg-architectural-grid {
   background-color: #FFFFFF;
   background-image:
-    linear-gradient(to right, rgba(15, 17, 21, 0.036) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(15, 17, 21, 0.036) 1px, transparent 1px);
+    linear-gradient(to right, rgba(17, 24, 39, 0.036) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(17, 24, 39, 0.036) 1px, transparent 1px);
   background-size: 40px 40px;
 }
 
-/* Deep carbon studio grid for 3D Hero stage & simulator console */
-.bg-dark-studio-grid {
-  background-color: #0F1115;
+/* Light cool-slate drafting grid for simulator & 3D stage */
+.bg-light-studio-grid {
+  background-color: #F4F6FA;
   background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+    linear-gradient(to right, rgba(17, 24, 39, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(17, 24, 39, 0.04) 1px, transparent 1px);
   background-size: 28px 28px;
 }
 
@@ -56,15 +56,11 @@
 }
 
 .depth-layer-sm {
-  transform: translateZ(18px);
-}
-
-.depth-layer-md {
-  transform: translateZ(32px);
+  transform: translateZ(16px);
 }
 
 .depth-layer-lg {
-  transform: translateZ(48px);
+  transform: translateZ(38px);
 }
 
 /* Animated SVG pipeline signal packet */
@@ -129,6 +125,6 @@
 }
 
 .thin-scroll::-webkit-scrollbar-thumb {
-  background: #2C313C;
+  background: #CBD5E1;
   border-radius: 3px;
 }

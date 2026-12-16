@@ -84,14 +84,14 @@ export function SetupSection() {
   const activeDeploy = DEPLOY_SNIPPETS[deployMode];
 
   return (
-    <section ref={setupRef} id="setup" className="border-b border-[#E2E6EC] bg-[#F4F6F9] py-14 sm:py-16">
-      <div className="mx-auto max-w-6xl px-5 sm:px-8">
-        <div className="setup-reveal mb-8 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
+    <section ref={setupRef} id="setup" className="bg-[#F4F6F9] py-12 sm:py-14">
+      <div className="mx-auto max-w-[1540px] px-4 sm:px-8 lg:px-10">
+        <div className="setup-reveal mb-7 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
           <div className="max-w-xl">
             <p className="font-mono text-xs font-medium uppercase tracking-[0.08em] text-[#E04F26]">
               Self-Host Herald
             </p>
-            <h2 className="mt-1.5 font-serif text-3xl font-normal tracking-[-0.02em] text-[#0F1115] sm:text-4xl">
+            <h2 className="mt-1 font-serif text-3xl font-normal tracking-[-0.02em] text-[#111827] sm:text-4xl">
               Fork the repo, point it at your resume, and run it in five minutes.
             </h2>
           </div>
@@ -100,7 +100,7 @@ export function SetupSection() {
             href={GITHUB_REPO_URL}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex self-start items-center gap-2 rounded-md bg-[#0F1115] px-4 py-2.5 text-xs font-medium text-white transition-all hover:bg-[#E04F26] lg:self-auto"
+            className="inline-flex self-start items-center gap-2 rounded-md bg-[#1E2430] px-4 py-2.5 text-xs font-medium text-white transition-all hover:bg-[#E04F26] lg:self-auto"
           >
             <GitBranch size={14} weight="bold" />
             <span>Open on GitHub</span>
@@ -109,10 +109,10 @@ export function SetupSection() {
         </div>
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Left Column: Carbon Deployment Terminal */}
+          {/* Left Column: Slate Terminal Block */}
           <div className="space-y-5 lg:col-span-7">
-            <div className="setup-reveal overflow-hidden rounded-xl border border-[#232730] bg-[#0F1115] text-white">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#232730] bg-[#171A21] px-4 py-2.5">
+            <div className="setup-reveal overflow-hidden rounded-xl border border-[#2C3444] bg-[#1E2430] text-white">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#2C3444] bg-[#272F3F] px-4 py-2.5">
                 <div className="flex flex-wrap items-center gap-1.5" role="tablist">
                   {(Object.keys(DEPLOY_SNIPPETS) as DeployMode[]).map((mode) => {
                     const active = mode === deployMode;
@@ -126,7 +126,7 @@ export function SetupSection() {
                         className={`cursor-pointer rounded px-3 py-1 font-mono text-xs transition-colors ${
                           active
                             ? 'bg-[#E04F26] font-medium text-white'
-                            : 'text-[#9CA3AF] hover:bg-[#232730] hover:text-white'
+                            : 'text-[#CBD5E1] hover:bg-[#333B4D] hover:text-white'
                         }`}
                       >
                         {DEPLOY_SNIPPETS[mode].label}
@@ -138,7 +138,7 @@ export function SetupSection() {
                 <button
                   type="button"
                   onClick={() => handleCopy('deploy', activeDeploy.code)}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#2C313C] bg-[#0F1115] px-2.5 py-1 font-mono text-[11px] text-[#D1D5DB] transition-colors hover:border-[#6B7280] hover:text-white"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#3B4457] bg-[#1E2430] px-2.5 py-1 font-mono text-[11px] text-[#E2E8F0] transition-colors hover:border-[#64748B] hover:text-white"
                 >
                   {copiedId === 'deploy' ? (
                     <>
@@ -170,21 +170,21 @@ export function SetupSection() {
                 <div className="font-mono text-[11px] font-medium uppercase tracking-wider text-[#E04F26]">
                   01 · Credentials (.env)
                 </div>
-                <ul className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-[#4B5262]">
+                <ul className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-[#4B5563]">
                   <li>
-                    <code className="font-mono font-medium text-[#0F1115]">TOKENROUTER_API_KEY</code>{' '}
+                    <code className="font-mono font-medium text-[#111827]">TOKENROUTER_API_KEY</code>{' '}
                     (or OpenRouter / Groq)
                   </li>
                   <li>
-                    <code className="font-mono font-medium text-[#0F1115]">TELEGRAM_BOT_TOKEN</code> +{' '}
-                    <code className="font-mono font-medium text-[#0F1115]">CHAT_ID</code>
+                    <code className="font-mono font-medium text-[#111827]">TELEGRAM_BOT_TOKEN</code> +{' '}
+                    <code className="font-mono font-medium text-[#111827]">CHAT_ID</code>
                   </li>
                   <li>
-                    <code className="font-mono font-medium text-[#0F1115]">GMAIL_USER</code> + Google
+                    <code className="font-mono font-medium text-[#111827]">GMAIL_USER</code> + Google
                     App Password
                   </li>
                   <li>
-                    <code className="font-mono font-medium text-[#0F1115]">DRY_RUN=true</code> for
+                    <code className="font-mono font-medium text-[#111827]">DRY_RUN=true</code> for
                     safe test runs
                   </li>
                 </ul>
@@ -194,10 +194,10 @@ export function SetupSection() {
                 <div className="font-mono text-[11px] font-medium uppercase tracking-wider text-[#0F766E]">
                   02 · Profile &amp; Privacy
                 </div>
-                <p className="mt-2.5 text-xs leading-relaxed text-[#4B5262]">
-                  <code className="font-mono font-medium text-[#0F1115]">user_profile.yaml</code> and{' '}
-                  <code className="font-mono font-medium text-[#0F1115]">profile/resume.md</code> (or{' '}
-                  <code className="font-mono font-medium text-[#0F1115]">.pdf</code>) are gitignored,
+                <p className="mt-2.5 text-xs leading-relaxed text-[#4B5563]">
+                  <code className="font-mono font-medium text-[#111827]">user_profile.yaml</code> and{' '}
+                  <code className="font-mono font-medium text-[#111827]">profile/resume.md</code> (or{' '}
+                  <code className="font-mono font-medium text-[#111827]">.pdf</code>) are gitignored,
                   so your credentials and resume never leave your host.
                 </p>
               </div>
@@ -207,14 +207,14 @@ export function SetupSection() {
           {/* Right Column: Profile YAML + Telegram Commands */}
           <div className="space-y-5 lg:col-span-5">
             <div className="setup-reveal overflow-hidden rounded-xl border border-[#E2E6EC] bg-white">
-              <div className="flex items-center justify-between border-b border-[#ECEFF4] bg-[#F8F9FB] px-4 py-2.5">
-                <span className="font-mono text-xs font-semibold text-[#0F1115]">
+              <div className="flex items-center justify-between border-b border-[#ECEFF4] bg-[#F8FAFC] px-4 py-2.5">
+                <span className="font-mono text-xs font-semibold text-[#111827]">
                   user_profile.yaml
                 </span>
                 <button
                   type="button"
                   onClick={() => handleCopy('yaml', PROFILE_SNIPPET)}
-                  className="inline-flex cursor-pointer items-center gap-1 font-mono text-[11px] text-[#4B5262] hover:text-[#0F1115]"
+                  className="inline-flex cursor-pointer items-center gap-1 font-mono text-[11px] text-[#4B5563] hover:text-[#111827]"
                 >
                   {copiedId === 'yaml' ? (
                     <>
@@ -229,14 +229,14 @@ export function SetupSection() {
                   )}
                 </button>
               </div>
-              <pre className="overflow-x-auto p-4 font-mono text-xs leading-[1.6] text-[#0F1115]">
+              <pre className="overflow-x-auto p-4 font-mono text-xs leading-[1.6] text-[#111827]">
                 {PROFILE_SNIPPET}
               </pre>
             </div>
 
             <div className="setup-reveal overflow-hidden rounded-xl border border-[#E2E6EC] bg-white">
-              <div className="border-b border-[#ECEFF4] bg-[#F8F9FB] px-4 py-2.5">
-                <span className="font-mono text-xs font-semibold text-[#0F1115]">
+              <div className="border-b border-[#ECEFF4] bg-[#F8FAFC] px-4 py-2.5">
+                <span className="font-mono text-xs font-semibold text-[#111827]">
                   Telegram Bot Commands
                 </span>
               </div>
@@ -244,7 +244,7 @@ export function SetupSection() {
                 {TELEGRAM_COMMANDS.map((item) => (
                   <div key={item.cmd} className="px-4 py-2.5">
                     <div className="font-mono text-xs font-semibold text-[#E04F26]">{item.cmd}</div>
-                    <div className="mt-0.5 text-xs text-[#4B5262]">{item.desc}</div>
+                    <div className="mt-0.5 text-xs text-[#4B5563]">{item.desc}</div>
                   </div>
                 ))}
               </div>

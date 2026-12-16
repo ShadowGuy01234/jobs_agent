@@ -6,6 +6,7 @@ import {
   CheckCircle,
   PaperPlaneTilt,
   Play,
+  ShieldCheck,
   SlidersHorizontal,
   TelegramLogo,
 } from '@phosphor-icons/react';
@@ -22,29 +23,51 @@ const LIVE_PULSE_STEPS = [
     title: 'CodeMorph AI (YC W25)',
     detail: 'Pulled via yc_directory + Launch HN · deduped in SQLite',
     badge: 'Track B',
-    badgeClass: 'border-[#E04F26]/45 bg-[#E04F26]/15 text-[#FF8C6B]',
+    badgeClass: 'border-[#E04F26]/30 bg-[#FFF2EE] text-[#C8411B]',
   },
   {
     node: '02 · FIT SCORING',
     title: '92 / 100 Match Score',
     detail: 'Python + Rust + AST runtime · above 75 threshold',
     badge: 'PROCEED',
-    badgeClass: 'border-[#10B981]/40 bg-[#0F766E]/30 text-[#5EEAD4]',
+    badgeClass: 'border-[#0F766E]/30 bg-[#ECFDF5] text-[#0F766E]',
   },
   {
     node: '03 · VERIFICATION',
     title: 'alex@codemorph.dev',
     detail: 'Alex Rivera (CTO) · Hunter + Google MX verified (95%)',
     badge: '95% Conf',
-    badgeClass: 'border-[#10B981]/40 bg-[#0F766E]/30 text-[#5EEAD4]',
+    badgeClass: 'border-[#0F766E]/30 bg-[#ECFDF5] text-[#0F766E]',
   },
   {
     node: '04 · TELEGRAM CONTROL',
     title: 'Card pushed to your phone',
     detail: 'Review draft, run /status, or tap [Approve & Send] to mail',
     badge: 'Telegram Gate',
-    badgeClass: 'border-[#F59E0B]/45 bg-[#F59E0B]/20 text-[#FCD34D]',
+    badgeClass: 'border-[#D97706]/30 bg-[#FEF3C7] text-[#92400E]',
   },
+];
+
+const HERO_CONNECTORS = [
+  'Ashby ATS',
+  'Greenhouse',
+  'Lever',
+  'YC Batches',
+  'Launch HN',
+  'Product Hunt',
+  'SEC Form D',
+  'Inc42 / VC RSS',
+  'Tavily Stealth',
+  'Telegram Feeds',
+];
+
+const HERO_TG_COMMANDS = [
+  { cmd: '/status', note: 'Metrics & queue' },
+  { cmd: '/review', note: 'Approve drafts' },
+  { cmd: '/sent_today', note: 'Today’s dispatches' },
+  { cmd: '/discover yc', note: 'Run instant scan' },
+  { cmd: '/logs', note: 'Tail runtime logs' },
+  { cmd: '/dry_run off', note: 'Toggle live SMTP' },
 ];
 
 export function Hero({ onStartSimulation }: HeroProps) {
@@ -64,17 +87,17 @@ export function Hero({ onStartSimulation }: HeroProps) {
     tl.add('.hero-stagger', {
       translateY: [18, 0],
       opacity: [0, 1],
-      delay: stagger(70),
+      delay: stagger(65),
     })
       .add(
         '.hero-3d-entry',
         {
-          translateY: [24, 0],
-          scale: [0.96, 1],
+          translateY: [22, 0],
+          scale: [0.97, 1],
           opacity: [0, 1],
-          duration: 850,
+          duration: 820,
         },
-        '-=620'
+        '-=600'
       )
       .add(
         counters,
@@ -83,7 +106,7 @@ export function Hero({ onStartSimulation }: HeroProps) {
           threshold: 75,
           words: 120,
           alerts: 10,
-          duration: 1100,
+          duration: 1050,
           ease: 'outCubic',
           onUpdate: () => {
             const cEl = root.querySelector('[data-metric="connectors"]');
@@ -96,7 +119,7 @@ export function Hero({ onStartSimulation }: HeroProps) {
             if (aEl) aEl.textContent = `${Math.round(counters.alerts)}/d`;
           },
         },
-        '-=700'
+        '-=680'
       );
 
     return () => {
@@ -118,8 +141,8 @@ export function Hero({ onStartSimulation }: HeroProps) {
     const x = (e.clientX - rect.left) / rect.width - 0.5;
     const y = (e.clientY - rect.top) / rect.height - 0.5;
     animate(card, {
-      rotateY: x * 10,
-      rotateX: -y * 8,
+      rotateY: x * 9,
+      rotateX: -y * 7,
       duration: 380,
       ease: 'outQuad',
     });
@@ -129,8 +152,8 @@ export function Hero({ onStartSimulation }: HeroProps) {
     const card = stageCardRef.current;
     if (!card) return;
     animate(card, {
-      rotateY: -3,
-      rotateX: 2,
+      rotateY: -2,
+      rotateX: 1.5,
       duration: 600,
       ease: 'outExpo',
     });
@@ -141,158 +164,167 @@ export function Hero({ onStartSimulation }: HeroProps) {
   return (
     <section
       ref={heroRef}
-      className="relative overflow-hidden border-b border-[#E2E6EC] bg-architectural-grid pt-8 pb-12 sm:pt-10 sm:pb-14"
+      className="relative overflow-hidden border-b border-[#E2E6EC] bg-architectural-grid pt-7 pb-10 sm:pt-9 sm:pb-12"
     >
-      <div className="mx-auto max-w-6xl px-5 sm:px-8">
-        <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-10">
-          {/* LEFT: Clear Bot Purpose + Telegram Control + Single-Glance Metrics */}
-          <div className="lg:col-span-7">
-            <div className="hero-stagger inline-flex items-center gap-2 rounded-full border border-[#D6DBE3] bg-[#F4F6F9] px-3 py-1">
-              <span className="h-2 w-2 rounded-full bg-[#E04F26] animate-soft-ring" />
-              <span className="font-mono text-[11px] font-medium uppercase tracking-[0.07em] text-[#0F1115]">
-                Herald · Autonomous Scout &amp; Telegram Outreach Bot
-              </span>
-            </div>
-
-            <h1 className="hero-stagger mt-4 font-serif text-4xl font-normal leading-[1.05] tracking-[-0.028em] text-[#0F1115] sm:text-5xl lg:text-[3.3rem]">
-              Herald finds startups &amp; roles, drafts the pitch, and{' '}
-              <span className="italic text-[#E04F26]">runs from Telegram.</span>
-            </h1>
-
-            <p className="hero-stagger mt-4 max-w-xl text-sm leading-[1.65] text-[#4B5262] sm:text-base">
-              <strong className="font-semibold text-[#0F1115]">What Herald does:</strong> It sweeps
-              15 job boards and early startup launches, scores each match against your resume,
-              verifies founder emails, and pushes everything straight to your{' '}
-              <strong className="font-semibold text-[#0F1115]">Telegram chat</strong>—where you
-              get live updates, check stats &amp; logs, edit drafts, and send real emails with one tap.
-            </p>
-
-            {/* 3-Step Visual Strip */}
-            <div className="hero-stagger mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-              <div className="rounded-lg border border-[#E2E6EC] bg-[#F8F9FB] px-3.5 py-2.5">
-                <div className="flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#E04F26]">
-                  <Broadcast size={13} weight="bold" />
-                  <span>01 · Scouts 15 Feeds</span>
-                </div>
-                <p className="mt-1 text-xs font-medium text-[#0F1115]">
-                  Ashby, Greenhouse, YC, HN, Product Hunt &amp; SEC Form D
-                </p>
-              </div>
-              <div className="rounded-lg border border-[#E2E6EC] bg-[#F8F9FB] px-3.5 py-2.5">
-                <div className="flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#0F766E]">
-                  <SlidersHorizontal size={13} weight="bold" />
-                  <span>02 · Scores &amp; Drafts</span>
-                </div>
-                <p className="mt-1 text-xs font-medium text-[#0F1115]">
-                  0–100 fit rubric + verified email + &lt;120w pitch
-                </p>
-              </div>
-              <div className="rounded-lg border border-[#0F1115] bg-[#0F1115] px-3.5 py-2.5 text-white">
-                <div className="flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#FCD34D]">
-                  <TelegramLogo size={13} weight="fill" />
-                  <span>03 · Telegram Control</span>
-                </div>
-                <p className="mt-1 text-xs font-medium text-[#E5E7EB]">
-                  Get alerts, run /status, edit &amp; send mail via chat
-                </p>
-              </div>
-            </div>
-
-            {/* Single-Glance Key Metrics Row */}
-            <div className="hero-stagger mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-              <div className="rounded-lg border border-[#0F1115] bg-[#0F1115] px-3.5 py-3 text-white">
-                <div data-metric="connectors" className="font-serif text-2xl leading-none text-white">
-                  15
-                </div>
-                <div className="mt-1.5 font-mono text-[10px] uppercase tracking-wider text-[#9CA3AF]">
-                  Discovery Feeds
-                </div>
+      <div className="mx-auto max-w-[1540px] px-4 sm:px-8 lg:px-10">
+        <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12 lg:gap-7">
+          {/* COL 1: Bot Narrative, 3-Step Flow, Metrics & CTAs */}
+          <div className="flex flex-col justify-between lg:col-span-5">
+            <div>
+              <div className="hero-stagger inline-flex items-center gap-2 rounded-full border border-[#D6DBE3] bg-[#F4F6F9] px-3 py-1">
+                <span className="h-2 w-2 rounded-full bg-[#E04F26] animate-soft-ring" />
+                <span className="font-mono text-[11px] font-medium uppercase tracking-[0.07em] text-[#111827]">
+                  Herald · Autonomous Scout &amp; Telegram Outreach Bot
+                </span>
               </div>
 
-              <div className="rounded-lg border border-[#E2E6EC] bg-[#F8F9FB] px-3.5 py-3">
-                <div data-metric="threshold" className="font-serif text-2xl leading-none text-[#0F766E]">
-                  ≥75
-                </div>
-                <div className="mt-1.5 font-mono text-[10px] uppercase tracking-wider text-[#4B5262]">
-                  Min Fit Gate /100
-                </div>
-              </div>
+              <h1 className="hero-stagger mt-3.5 font-serif text-4xl font-normal leading-[1.05] tracking-[-0.028em] text-[#111827] sm:text-5xl xl:text-[3.4rem]">
+                Herald finds startups &amp; roles, drafts the pitch, and{' '}
+                <span className="italic text-[#E04F26]">runs from Telegram.</span>
+              </h1>
 
-              <div className="rounded-lg border border-[#E2E6EC] bg-[#F8F9FB] px-3.5 py-3">
-                <div data-metric="words" className="font-serif text-2xl leading-none text-[#0F1115]">
-                  ≤120w
-                </div>
-                <div className="mt-1.5 font-mono text-[10px] uppercase tracking-wider text-[#4B5262]">
-                  Zero-Fluff Drafts
-                </div>
-              </div>
+              <p className="hero-stagger mt-3.5 text-sm leading-[1.65] text-[#4B5563] sm:text-[15px]">
+                <strong className="font-semibold text-[#111827]">What Herald does:</strong> It
+                sweeps 15 job boards and early startup launches, scores each match against your
+                resume, verifies founder emails, and pushes everything straight to your{' '}
+                <strong className="font-semibold text-[#111827]">Telegram chat</strong>—where you
+                get live updates, check stats &amp; logs, edit drafts, and send real emails with
+                one tap.
+              </p>
 
-              <div className="rounded-lg border border-[#E2E6EC] bg-[#F8F9FB] px-3.5 py-3">
-                <div data-metric="alerts" className="font-serif text-2xl leading-none text-[#E04F26]">
-                  10/d
+              {/* 3-Step Strip (Clean Light-Contrast Cards) */}
+              <div className="hero-stagger mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                <div className="rounded-lg border border-[#E2E6EC] bg-[#F8FAFC] px-3 py-2.5">
+                  <div className="flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#E04F26]">
+                    <Broadcast size={13} weight="bold" />
+                    <span>01 · Scouts 15 Feeds</span>
+                  </div>
+                  <p className="mt-1 text-xs font-medium text-[#111827]">
+                    Ashby, Greenhouse, YC, HN, Product Hunt &amp; SEC
+                  </p>
                 </div>
-                <div className="mt-1.5 font-mono text-[10px] uppercase tracking-wider text-[#4B5262]">
-                  Alert Cap · $0 VPS
+
+                <div className="rounded-lg border border-[#E2E6EC] bg-[#F8FAFC] px-3 py-2.5">
+                  <div className="flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#0F766E]">
+                    <SlidersHorizontal size={13} weight="bold" />
+                    <span>02 · Scores &amp; Drafts</span>
+                  </div>
+                  <p className="mt-1 text-xs font-medium text-[#111827]">
+                    0–100 rubric + verified email + &lt;120w pitch
+                  </p>
+                </div>
+
+                <div className="rounded-lg border border-[#BAE6FD] bg-[#F0F9FF] px-3 py-2.5">
+                  <div className="flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#0369A1]">
+                    <TelegramLogo size={13} weight="fill" />
+                    <span>03 · Telegram Control</span>
+                  </div>
+                  <p className="mt-1 text-xs font-medium text-[#0C4A6E]">
+                    Get alerts, run /status, edit &amp; send via chat
+                  </p>
                 </div>
               </div>
             </div>
 
-            {/* CTAs */}
-            <div className="hero-stagger mt-6 flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={onStartSimulation}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-md bg-[#E04F26] px-5 py-2.5 text-sm font-medium text-white shadow-[0_6px_18px_rgba(224,79,38,0.26)] transition-all hover:bg-[#C8411B] active:scale-[0.98]"
-              >
-                <Play size={14} weight="fill" />
-                <span>Simulate Live Run</span>
-                <ArrowRight size={14} weight="bold" />
-              </button>
+            <div>
+              {/* Single-Glance Key Metrics Row (Balanced Light Palette) */}
+              <div className="hero-stagger mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                <div className="rounded-lg border border-[#FED7AA] bg-[#FFF7ED] px-3 py-2.5">
+                  <div data-metric="connectors" className="font-serif text-2xl leading-none text-[#C2410C]">
+                    15
+                  </div>
+                  <div className="mt-1 font-mono text-[10px] uppercase tracking-wider text-[#7C2D12]">
+                    Discovery Feeds
+                  </div>
+                </div>
 
-              <a
-                href="#telegram"
-                className="inline-flex items-center gap-2 rounded-md border border-[#D6DBE3] bg-white px-4 py-2.5 text-sm font-medium text-[#0F1115] transition-colors hover:border-[#0F1115]"
-              >
-                <TelegramLogo size={15} weight="fill" className="text-[#0F1115]" />
-                <span>Telegram Console</span>
-              </a>
+                <div className="rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] px-3 py-2.5">
+                  <div data-metric="threshold" className="font-serif text-2xl leading-none text-[#0F766E]">
+                    ≥75
+                  </div>
+                  <div className="mt-1 font-mono text-[10px] uppercase tracking-wider text-[#065F46]">
+                    Min Fit Gate /100
+                  </div>
+                </div>
 
-              <a
-                href={GITHUB_REPO_URL}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-md border border-[#0F1115] bg-[#0F1115] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#232730]"
-              >
-                <span>GitHub</span>
-                <ArrowUpRight size={14} weight="bold" />
-              </a>
+                <div className="rounded-lg border border-[#E2E6EC] bg-[#F8FAFC] px-3 py-2.5">
+                  <div data-metric="words" className="font-serif text-2xl leading-none text-[#111827]">
+                    ≤120w
+                  </div>
+                  <div className="mt-1 font-mono text-[10px] uppercase tracking-wider text-[#4B5563]">
+                    Zero-Fluff Drafts
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-[#E2E6EC] bg-[#F8FAFC] px-3 py-2.5">
+                  <div data-metric="alerts" className="font-serif text-2xl leading-none text-[#E04F26]">
+                    10/d
+                  </div>
+                  <div className="mt-1 font-mono text-[10px] uppercase tracking-wider text-[#4B5563]">
+                    Alert Cap · $0 VPS
+                  </div>
+                </div>
+              </div>
+
+              {/* CTAs */}
+              <div className="hero-stagger mt-5 flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={onStartSimulation}
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-md bg-[#E04F26] px-4 py-2.5 text-sm font-medium text-white shadow-[0_6px_18px_rgba(224,79,38,0.22)] transition-all hover:bg-[#C8411B] active:scale-[0.98]"
+                >
+                  <Play size={14} weight="fill" />
+                  <span>Simulate Live Run</span>
+                  <ArrowRight size={14} weight="bold" />
+                </button>
+
+                <a
+                  href="#telegram"
+                  className="inline-flex items-center gap-2 rounded-md border border-[#CBD5E1] bg-white px-4 py-2.5 text-sm font-medium text-[#111827] transition-colors hover:border-[#111827]"
+                >
+                  <TelegramLogo size={15} weight="fill" className="text-[#0284C7]" />
+                  <span>Telegram Console</span>
+                </a>
+
+                <a
+                  href={GITHUB_REPO_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#1E2430] bg-[#1E2430] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#2F3747]"
+                >
+                  <span>GitHub</span>
+                  <ArrowUpRight size={14} weight="bold" />
+                </a>
+              </div>
             </div>
           </div>
 
-          {/* RIGHT: 3D Perspective Herald + Telegram Telemetry Stage */}
+          {/* COL 2: Light-Architectural 3D Perspective Loop Card */}
           <div
-            className="hero-3d-entry perspective-stage lg:col-span-5"
+            className="hero-3d-entry perspective-stage flex items-center lg:col-span-4"
             onMouseMove={handleStageMouseMove}
             onMouseLeave={handleStageMouseLeave}
           >
             <div
               ref={stageCardRef}
-              style={{ transform: 'rotateY(-3deg) rotateX(2deg)' }}
-              className="preserve-3d relative rounded-2xl border border-[#232730] bg-dark-studio-grid p-5 text-white shadow-[0_24px_50px_rgba(15,17,21,0.18)]"
+              style={{ transform: 'rotateY(-2deg) rotateX(1.5deg)' }}
+              className="preserve-3d relative w-full rounded-2xl border border-[#CBD5E1] bg-light-studio-grid p-4 text-[#111827] shadow-[0_20px_44px_rgba(15,23,42,0.08)]"
             >
-              <div className="flex items-center justify-between border-b border-[#232730] pb-3.5">
+              {/* Slim Slate Header */}
+              <div className="flex items-center justify-between rounded-lg bg-[#1E2430] px-3.5 py-2.5 text-white">
                 <div className="flex items-center gap-2">
                   <span className="h-2 w-2 rounded-full bg-[#E04F26] animate-soft-ring" />
-                  <span className="font-mono text-[11px] uppercase tracking-[0.07em] text-[#D1D5DB]">
+                  <span className="font-mono text-[11px] uppercase tracking-[0.07em]">
                     Herald · Live Pocket Loop
                   </span>
                 </div>
-                <span className="rounded border border-[#2C313C] bg-[#171A21] px-2 py-0.5 font-mono text-[10px] text-[#5EEAD4]">
+                <span className="rounded bg-[#2B3344] px-2 py-0.5 font-mono text-[10px] text-[#5EEAD4]">
                   @herald_bot
                 </span>
               </div>
 
-              <div className="depth-layer-sm mt-4 space-y-2">
+              {/* Layered Light Cards */}
+              <div className="depth-layer-sm mt-3 space-y-2">
                 {LIVE_PULSE_STEPS.map((step, i) => {
                   const isActive = i === pulseIdx;
                   return (
@@ -301,48 +333,99 @@ export function Hero({ onStartSimulation }: HeroProps) {
                       onClick={() => setPulseIdx(i)}
                       className={`cursor-pointer rounded-lg border px-3.5 py-2.5 transition-all duration-300 ${
                         isActive
-                          ? 'border-[#E04F26] bg-[#1A1D24] shadow-[0_8px_20px_rgba(0,0,0,0.4)]'
-                          : 'border-[#232730] bg-[#14171D]/85 opacity-70 hover:opacity-100'
+                          ? 'border-[#E04F26] bg-white shadow-[0_8px_20px_rgba(224,79,38,0.1)]'
+                          : 'border-[#E2E6EC] bg-white/75 opacity-75 hover:opacity-100'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[10px] tracking-wider text-[#9CA3AF]">
+                        <span className="font-mono text-[10px] font-medium tracking-wider text-[#6B7280]">
                           {step.node}
                         </span>
                         <span
-                          className={`rounded-full border px-2 py-0.5 font-mono text-[10px] ${step.badgeClass}`}
+                          className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-medium ${step.badgeClass}`}
                         >
                           {step.badge}
                         </span>
                       </div>
-                      <div className="mt-1 text-xs font-semibold text-white">{step.title}</div>
-                      <div className="mt-0.5 text-[11px] text-[#9CA3AF]">{step.detail}</div>
+                      <div className="mt-1 text-xs font-semibold text-[#111827]">{step.title}</div>
+                      <div className="mt-0.5 text-[11px] text-[#4B5563]">{step.detail}</div>
                     </div>
                   );
                 })}
               </div>
 
-              <div className="depth-layer-lg mt-4 flex items-center justify-between rounded-xl border border-[#2C313C] bg-[#171A21] px-4 py-3 shadow-[0_14px_30px_rgba(0,0,0,0.45)]">
-                <div className="flex items-center gap-2.5">
-                  <CheckCircle size={17} weight="fill" className="text-[#5EEAD4]" />
-                  <div>
-                    <div className="font-mono text-[11px] font-medium text-white">
-                      {activePulse.badge} · Controlled via Telegram
+              {/* Foreground 3D Floating Telegram Gate */}
+              <div className="depth-layer-lg mt-3 flex items-center justify-between gap-3 rounded-xl border border-[#CBD5E1] bg-white px-3.5 py-2.5 shadow-[0_12px_26px_rgba(15,23,42,0.08)]">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <CheckCircle size={17} weight="fill" className="shrink-0 text-[#0F766E]" />
+                  <div className="min-w-0">
+                    <div className="truncate font-mono text-[11px] font-semibold text-[#111827]">
+                      {activePulse.badge} · Telegram Gate
                     </div>
-                    <div className="font-mono text-[10px] text-[#9CA3AF]">
-                      /status · /discover · /sent_today · [Approve &amp; Send]
+                    <div className="truncate font-mono text-[10px] text-[#6B7280]">
+                      0 rogue emails sent
                     </div>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={onStartSimulation}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded bg-[#E04F26] px-2.5 py-1.5 font-mono text-[10px] font-medium text-white transition-colors hover:bg-[#C8411B]"
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md bg-[#E04F26] px-3 py-1.5 font-mono text-[11px] font-medium text-white transition-colors hover:bg-[#C8411B]"
                 >
                   <PaperPlaneTilt size={11} weight="fill" />
                   <span>Try Gate</span>
                 </button>
               </div>
+            </div>
+          </div>
+
+          {/* COL 3: Right Architectural Rail — Coverage, Telegram Commands & Guardrails */}
+          <div className="hero-stagger flex flex-col justify-between gap-4 rounded-2xl border border-[#E2E6EC] bg-[#F8FAFC] p-5 lg:col-span-3">
+            <div>
+              <div className="flex items-center justify-between border-b border-[#E2E6EC] pb-2.5">
+                <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.07em] text-[#111827]">
+                  Active Sources (15)
+                </span>
+                <span className="font-mono text-[10px] text-[#0F766E]">6h Cycle</span>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {HERO_CONNECTORS.map((src) => (
+                  <span
+                    key={src}
+                    className="rounded border border-[#E2E6EC] bg-white px-2 py-1 font-mono text-[10px] font-medium text-[#374151]"
+                  >
+                    {src}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="border-b border-[#E2E6EC] pb-2 font-mono text-[11px] font-semibold uppercase tracking-[0.07em] text-[#111827]">
+                Telegram Commands
+              </div>
+              <div className="mt-2.5 space-y-1.5">
+                {HERO_TG_COMMANDS.map((item) => (
+                  <div
+                    key={item.cmd}
+                    className="flex items-center justify-between rounded border border-[#E2E6EC] bg-white px-2.5 py-1.5 text-[11px]"
+                  >
+                    <code className="font-mono font-medium text-[#E04F26]">{item.cmd}</code>
+                    <span className="text-[#4B5563]">{item.note}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] p-3">
+              <div className="flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#0F766E]">
+                <ShieldCheck size={14} weight="bold" />
+                <span>Safety Guardrails</span>
+              </div>
+              <p className="mt-1 text-[11px] leading-relaxed text-[#065F46]">
+                `DRY_RUN=true` default, 90-day company cooldown, SQLite WAL backups, and zero open
+                inbound ports.
+              </p>
             </div>
           </div>
         </div>
