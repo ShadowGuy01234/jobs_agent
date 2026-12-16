@@ -17,5 +17,5 @@ npm run build
 
 Outputs a portable static bundle to `frontend/dist/` (`base: './'`), deployable anywhere with no backend:
 
+- **Oracle VPS + Caddy (CI/CD)**: Automated via `.github/workflows/deploy.yml` and [Caddyfile](../Caddyfile) — builds `frontend/dist` in GitHub Actions, syncs it to the VPS, and reloads Caddy. See [docs/DEPLOYMENT_AND_ORACLE.md](../docs/DEPLOYMENT_AND_ORACLE.md).
 - **Vercel / Netlify / Cloudflare Pages**: Set Root Directory to `frontend`, Build Command to `npm run build`, and Output Directory to `dist`.
-- **GitHub Pages**: Included workflow at `.github/workflows/pages.yml` builds and publishes `frontend/dist/` automatically (enable *Settings → Pages → Source: GitHub Actions*).

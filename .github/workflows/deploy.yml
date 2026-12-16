@@ -8,7 +8,7 @@ on:
 
 jobs:
   test:
-    name: 🧪 Run Automated Tests
+    name: 🧪 Test Backend & Build Frontend
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
@@ -20,7 +20,7 @@ jobs:
           python-version: "3.12"
           cache: "pip"
 
-      - name: Install Dependencies
+      - name: Install Python Dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
@@ -37,6 +37,26 @@ jobs:
         run: |
           python -m pytest tests/ -v
 
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build Frontend Static Bundle
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Upload Frontend Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          retention-days: 1
+
 
   deploy:
     name: 🚀 Auto-Deploy to Oracle Cloud VPS
@@ -44,7 +64,13 @@ jobs:
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main'
     steps:
-      - name: SSH & Update Oracle VPS
+      - name: Download Frontend Bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend-dist
+
+      - name: SSH & Update Backend on Oracle VPS
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.ORACLE_HOST }}
@@ -53,11 +79,43 @@ jobs:
           port: 22
           script_stop: true
           script: |
-            echo "🚀 Deploying latest code to Oracle VPS..."
+            echo "🚀 Deploying latest backend & preparing frontend directory..."
             cd /home/ubuntu/job_outreach
             git fetch origin main
             git reset --hard origin/main
             source venv/bin/activate
             pip install -r requirements.txt
+            mkdir -p /home/ubuntu/job_outreach/frontend/dist
+            command -v rsync >/dev/null || (sudo apt-get update && sudo apt-get install -y rsync)
             sudo systemctl restart outreach.service
-            echo "✅ Deployment complete! Service restarted."
+            echo "✅ Backend updated and outreach.service restarted."
+
+      - name: Sync Static Frontend to Oracle VPS
+        env:
+          SSH_KEY: ${{ secrets.ORACLE_SSH_KEY }}
+          ORACLE_HOST: ${{ secrets.ORACLE_HOST }}
+          ORACLE_USER: ${{ secrets.ORACLE_USER }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/oracle_key
+          chmod 600 ~/.ssh/oracle_key
+          rsync -avz --delete \
+            -e "ssh -i ~/.ssh/oracle_key -o StrictHostKeyChecking=no -p 22" \
+            frontend-dist/ "${ORACLE_USER}@${ORACLE_HOST}:/home/ubuntu/job_outreach/frontend/dist/"
+          rm -f ~/.ssh/oracle_key
+
+      - name: Reload Caddy on Oracle VPS (if active)
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.ORACLE_HOST }}
+          username: ${{ secrets.ORACLE_USER }}
+          key: ${{ secrets.ORACLE_SSH_KEY }}
+          port: 22
+          script_stop: true
+          script: |
+            if systemctl is-active --quiet caddy; then
+              sudo systemctl reload caddy
+              echo "✅ Caddy reloaded cleanly."
+            else
+              echo "ℹ️ Caddy service not active yet; static bundle synced to /home/ubuntu/job_outreach/frontend/dist."
+            fi

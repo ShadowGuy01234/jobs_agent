@@ -105,3 +105,33 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now job_outreach
 sudo journalctl -u job_outreach -f
 ```
+
+---
+
+## 7. Serving the Static Frontend with Caddy & Custom Domain
+
+If you want to host the `frontend/` showcase on the same Oracle VPS alongside Herald:
+
+1. **Open Ports 80 & 443 in Oracle VCN Security List**:
+   - Add Ingress Rules for TCP ports `80` and `443` from `0.0.0.0/0` in your Oracle Cloud Subnet Security List.
+   - On Ubuntu Oracle VMs, allow HTTP/HTTPS in the OS firewall as well:
+     ```bash
+     sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT
+     sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT
+     sudo netfilter-persistent save
+     ```
+2. **Install Caddy**:
+   ```bash
+   sudo apt update && sudo apt install -y caddy
+   sudo cp /home/ubuntu/job_outreach/Caddyfile /etc/caddy/Caddyfile
+   ```
+3. **Attach Your Domain (Auto-HTTPS)**:
+   - Point your domain's DNS `A` record to your Oracle VPS public IP.
+   - Edit `/etc/caddy/Caddyfile` and replace `:80` with your domain (e.g. `herald.yourdomain.com`).
+   - Enable and reload Caddy:
+     ```bash
+     sudo systemctl enable --now caddy
+     sudo systemctl reload caddy
+     ```
+4. **CI/CD Auto-Deploy**:
+   - [.github/workflows/deploy.yml](.github/workflows/deploy.yml) automatically builds `frontend/dist` in GitHub Actions, syncs it to `/home/ubuntu/job_outreach/frontend/dist` on the VPS via `rsync`, and reloads Caddy on every push to `main`.

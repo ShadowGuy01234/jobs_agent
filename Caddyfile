@@ -1,0 +1,22 @@
+# Caddy configuration for serving Herald's static frontend on your Oracle VPS.
+#
+# 1. Copy to /etc/caddy/Caddyfile on the VPS:
+#      sudo cp /home/ubuntu/job_outreach/Caddyfile /etc/caddy/Caddyfile
+# 2. Once your domain's DNS A-record points to your VPS public IP, replace `:80`
+#    below with your domain name (for example: `herald.yourdomain.com`) so Caddy
+#    automatically provisions and renews a Let's Encrypt HTTPS certificate.
+# 3. Reload Caddy:
+#      sudo systemctl enable --now caddy && sudo systemctl reload caddy
+
+:80 {
+    root * /home/ubuntu/job_outreach/frontend/dist
+    encode zstd gzip
+    try_files {path} /index.html
+    file_server
+
+    header {
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+    }
+}
