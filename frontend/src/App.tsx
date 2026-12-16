@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArchitectureBento } from './components/ArchitectureBento';
 import { Footer } from './components/Footer';
 import { Hero } from './components/Hero';
@@ -9,6 +9,19 @@ import { TelegramControlCenter } from './components/TelegramControlCenter';
 
 export function App() {
   const [runSignal, setRunSignal] = useState(0);
+  const [scrollProgress, setScrollProgress] = useState(0);
+
+  useEffect(() => {
+    const onScroll = () => {
+      const doc = document.documentElement;
+      const maxScroll = doc.scrollHeight - window.innerHeight;
+      const pct = maxScroll > 0 ? Math.min(100, Math.max(0, (window.scrollY / maxScroll) * 100)) : 0;
+      setScrollProgress(pct);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   const handleStartSimulation = () => {
     setRunSignal((n) => n + 1);
@@ -19,8 +32,8 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F4F0E8] text-[#141311]">
-      <Navbar />
+    <div className="min-h-screen bg-white text-[#0F1115]">
+      <Navbar scrollProgress={scrollProgress} />
       <main>
         <Hero onStartSimulation={handleStartSimulation} />
         <PipelineSimulator externalRunSignal={runSignal} />

@@ -1,76 +1,58 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { Cpu, Database, LockKey, Pulse, ShieldCheck } from '@phosphor-icons/react';
-import { animate, stagger } from 'animejs';
 import { DISCOVERY_TRACKS } from '../data/simulationData';
+import { useScrollReveal } from '../hooks/useScrollReveal';
 
 export function ArchitectureBento() {
   const archRef = useRef<HTMLElement | null>(null);
   const sourcesRef = useRef<HTMLElement | null>(null);
 
-  useEffect(() => {
-    const observeStagger = (section: HTMLElement | null, selector: string) => {
-      if (!section) return () => {};
-      const items = section.querySelectorAll(selector);
-      items.forEach((el) => {
-        (el as HTMLElement).style.opacity = '0';
-      });
+  useScrollReveal(archRef, {
+    selector: '.arch-bento-card',
+    translateY: 26,
+    scaleFrom: 0.98,
+    staggerMs: 85,
+    duration: 640,
+    threshold: 0.14,
+  });
 
-      const observer = new IntersectionObserver(
-        (entries) => {
-          if (entries[0]?.isIntersecting) {
-            animate(items, {
-              translateY: [22, 0],
-              opacity: [0, 1],
-              delay: stagger(80),
-              duration: 620,
-              ease: 'outExpo',
-            });
-            observer.disconnect();
-          }
-        },
-        { threshold: 0.16 }
-      );
-      observer.observe(section);
-      return () => observer.disconnect();
-    };
-
-    const cleanupArch = observeStagger(archRef.current, '.arch-bento-card');
-    const cleanupSources = observeStagger(sourcesRef.current, '.source-track-card');
-
-    return () => {
-      cleanupArch();
-      cleanupSources();
-    };
-  }, []);
+  useScrollReveal(sourcesRef, {
+    selector: '.source-track-card',
+    translateY: 26,
+    scaleFrom: 0.985,
+    staggerMs: 110,
+    duration: 660,
+    threshold: 0.14,
+  });
 
   return (
     <>
       {/* Architecture Bento Section */}
-      <section ref={archRef} id="architecture" className="border-b border-[#DFDAD0] bg-[#F4F0E8] py-14 sm:py-16">
+      <section ref={archRef} id="architecture" className="border-b border-[#E2E6EC] bg-[#F4F6F9] py-14 sm:py-16">
         <div className="mx-auto max-w-6xl px-5 sm:px-8">
-          <div className="mb-8 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
+          <div className="arch-bento-card mb-8 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
             <div className="max-w-xl">
-              <p className="font-mono text-xs font-medium uppercase tracking-[0.08em] text-[#D94E28]">
+              <p className="font-mono text-xs font-medium uppercase tracking-[0.08em] text-[#E04F26]">
                 System Architecture
               </p>
-              <h2 className="mt-1.5 font-serif text-3xl font-normal tracking-[-0.02em] text-[#141311] sm:text-4xl">
+              <h2 className="mt-1.5 font-serif text-3xl font-normal tracking-[-0.02em] text-[#0F1115] sm:text-4xl">
                 Engineered for precision, not cold-email volume.
               </h2>
             </div>
-            <p className="max-w-sm text-sm leading-relaxed text-[#58544D]">
+            <p className="max-w-sm text-sm leading-relaxed text-[#4B5262]">
               Autonomous research is strictly decoupled from email delivery—capping output at 10
               curated matches a day.
             </p>
           </div>
 
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-            {/* Card 1: Dark Anchor — Isolated Send Boundary */}
-            <div className="arch-bento-card rounded-xl border border-[#2B2925] bg-[#141311] p-6 text-[#F4F0E8] transition-transform duration-300 hover:-translate-y-0.5 sm:p-7 lg:col-span-7">
+            {/* Card 1: Carbon Anchor — Isolated Send Boundary */}
+            <div className="arch-bento-card rounded-xl border border-[#232730] bg-[#0F1115] p-6 text-white transition-transform duration-300 hover:-translate-y-0.5 sm:p-7 lg:col-span-7">
               <div className="flex items-center justify-between">
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-[#D94E28] text-white">
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-[#E04F26] text-white">
                   <LockKey size={16} weight="bold" />
                 </span>
-                <span className="rounded-full bg-[#D9821E]/20 px-2.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-[#F3B96B]">
+                <span className="rounded-full bg-[#F59E0B]/20 px-2.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-[#FCD34D]">
                   Human-in-the-Loop Gate
                 </span>
               </div>
@@ -78,101 +60,101 @@ export function ArchitectureBento() {
               <h3 className="mt-4 font-serif text-2xl font-normal text-white">
                 Isolated Email Execution Boundary
               </h3>
-              <p className="mt-2 text-sm leading-[1.65] text-[#C8C2B8]">
+              <p className="mt-2 text-sm leading-[1.65] text-[#D1D5DB]">
                 The LLM evaluates fit and drafts text, but holds zero autonomous send permission.
                 Execution halts at LangGraph&apos;s <code className="font-mono text-xs text-white">interrupt()</code>,
                 checkpoints state via <code className="font-mono text-xs text-white">SqliteSaver</code>, and resumes SMTP
                 only when you tap <strong>Approve &amp; Send</strong> in Telegram.
               </p>
 
-              <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-[#2B2925] pt-4 font-mono text-[11px]">
-                <span className="rounded border border-[#32302B] bg-[#1F1D1A] px-2.5 py-1 text-[#F4F0E8]">
+              <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-[#232730] pt-4 font-mono text-[11px]">
+                <span className="rounded border border-[#2C313C] bg-[#171A21] px-2.5 py-1 text-white">
                   draft_outreach
                 </span>
-                <span className="text-[#847F75]">→</span>
-                <span className="rounded border border-[#D9821E]/40 bg-[#D9821E]/15 px-2.5 py-1 text-[#F3B96B]">
+                <span className="text-[#767E8F]">→</span>
+                <span className="rounded border border-[#F59E0B]/40 bg-[#F59E0B]/15 px-2.5 py-1 text-[#FCD34D]">
                   interrupt() [SQLite]
                 </span>
-                <span className="text-[#847F75]">→</span>
-                <span className="rounded border border-[#3D8B6E]/40 bg-[#1B5E4A]/35 px-2.5 py-1 text-[#7AD9B3]">
+                <span className="text-[#767E8F]">→</span>
+                <span className="rounded border border-[#10B981]/40 bg-[#0F766E]/35 px-2.5 py-1 text-[#5EEAD4]">
                   Command(resume) → SMTP
                 </span>
               </div>
             </div>
 
             {/* Card 2: Multi-Provider LLM Gateway */}
-            <div className="arch-bento-card rounded-xl border border-[#DFDAD0] bg-white p-6 transition-transform duration-300 hover:-translate-y-0.5 sm:p-7 lg:col-span-5">
+            <div className="arch-bento-card rounded-xl border border-[#E2E6EC] bg-white p-6 transition-transform duration-300 hover:-translate-y-0.5 sm:p-7 lg:col-span-5">
               <div className="flex items-center justify-between">
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#DFDAD0] bg-[#F4F0E8] text-[#141311]">
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#E2E6EC] bg-[#F4F6F9] text-[#0F1115]">
                   <Cpu size={16} weight="bold" />
                 </span>
-                <span className="rounded-full bg-[#1B5E4A]/10 px-2.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-[#1B5E4A]">
+                <span className="rounded-full bg-[#0F766E]/10 px-2.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-[#0F766E]">
                   3 Gateways
                 </span>
               </div>
 
-              <h3 className="mt-4 font-serif text-2xl font-normal text-[#141311]">
+              <h3 className="mt-4 font-serif text-2xl font-normal text-[#0F1115]">
                 Provider-Agnostic AI Gateway
               </h3>
-              <p className="mt-2 text-sm leading-[1.65] text-[#58544D]">
-                Routes scoring and drafting through TokenRouter (<code className="font-mono text-xs text-[#141311]">z-ai/glm-5.3-flash</code>)
-                with drop-in failover to OpenRouter (<code className="font-mono text-xs text-[#141311]">deepseek-chat</code>)
-                and Groq (<code className="font-mono text-xs text-[#141311]">gpt-oss-120b</code>).
+              <p className="mt-2 text-sm leading-[1.65] text-[#4B5262]">
+                Routes scoring and drafting through TokenRouter (<code className="font-mono text-xs text-[#0F1115]">z-ai/glm-5.3-flash</code>)
+                with drop-in failover to OpenRouter (<code className="font-mono text-xs text-[#0F1115]">deepseek-chat</code>)
+                and Groq (<code className="font-mono text-xs text-[#0F1115]">gpt-oss-120b</code>).
               </p>
 
-              <div className="mt-5 space-y-1.5 border-t border-[#EFECE6] pt-4 font-mono text-xs">
+              <div className="mt-5 space-y-1.5 border-t border-[#ECEFF4] pt-4 font-mono text-xs">
                 <div className="flex items-center justify-between">
-                  <span className="text-[#58544D]">Primary</span>
-                  <span className="font-medium text-[#141311]">TOKENROUTER_API_KEY</span>
+                  <span className="text-[#4B5262]">Primary</span>
+                  <span className="font-medium text-[#0F1115]">TOKENROUTER_API_KEY</span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-[#58544D]">Failover</span>
-                  <span className="font-medium text-[#141311]">OPENROUTER / GROQ</span>
+                  <span className="text-[#4B5262]">Failover</span>
+                  <span className="font-medium text-[#0F1115]">OPENROUTER / GROQ</span>
                 </div>
               </div>
             </div>
 
             {/* Card 3: Zero Inbound Ports */}
-            <div className="arch-bento-card rounded-xl border border-[#DFDAD0] bg-white p-6 transition-transform duration-300 hover:-translate-y-0.5 sm:p-7 lg:col-span-5">
+            <div className="arch-bento-card rounded-xl border border-[#E2E6EC] bg-white p-6 transition-transform duration-300 hover:-translate-y-0.5 sm:p-7 lg:col-span-5">
               <div className="flex items-center justify-between">
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#DFDAD0] bg-[#F4F0E8] text-[#141311]">
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#E2E6EC] bg-[#F4F6F9] text-[#0F1115]">
                   <ShieldCheck size={16} weight="bold" />
                 </span>
-                <span className="font-mono text-[11px] font-medium text-[#D94E28]">
+                <span className="font-mono text-[11px] font-medium text-[#E04F26]">
                   0 Inbound Ports
                 </span>
               </div>
 
-              <h3 className="mt-4 font-serif text-2xl font-normal text-[#141311]">
+              <h3 className="mt-4 font-serif text-2xl font-normal text-[#0F1115]">
                 Zero-Port Long-Polling
               </h3>
-              <p className="mt-2 text-sm leading-[1.65] text-[#58544D]">
-                Telegram runs over outbound <code className="font-mono text-xs text-[#141311]">getUpdates</code> polling
+              <p className="mt-2 text-sm leading-[1.65] text-[#4B5262]">
+                Telegram runs over outbound <code className="font-mono text-xs text-[#0F1115]">getUpdates</code> polling
                 and Gmail sends over outbound TLS—requiring no public IP, domain, webhook, or SSL
                 certificate.
               </p>
             </div>
 
             {/* Card 4: SQLite, Follow-ups & $0/mo Heartbeat */}
-            <div className="arch-bento-card rounded-xl border border-[#DFDAD0] bg-white p-6 transition-transform duration-300 hover:-translate-y-0.5 sm:p-7 lg:col-span-7">
+            <div className="arch-bento-card rounded-xl border border-[#E2E6EC] bg-white p-6 transition-transform duration-300 hover:-translate-y-0.5 sm:p-7 lg:col-span-7">
               <div className="flex items-center justify-between">
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#DFDAD0] bg-[#F4F0E8] text-[#141311]">
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#E2E6EC] bg-[#F4F6F9] text-[#0F1115]">
                   <Database size={16} weight="bold" />
                 </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1B5E4A] px-2.5 py-0.5 font-mono text-[10px] font-medium text-white">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0F766E] px-2.5 py-0.5 font-mono text-[10px] font-medium text-white">
                   <Pulse size={12} weight="bold" />
                   <span>Oracle Always Free Ready</span>
                 </span>
               </div>
 
-              <h3 className="mt-4 font-serif text-2xl font-normal text-[#141311]">
+              <h3 className="mt-4 font-serif text-2xl font-normal text-[#0F1115]">
                 SQLite Memory, 5-Day Follow-Ups &amp; Anti-Idle Pulse
               </h3>
-              <p className="mt-2 text-sm leading-[1.65] text-[#58544D]">
-                WAL-mode SQLite (<code className="font-mono text-xs text-[#141311]">data/outreach.db</code>) tracks
+              <p className="mt-2 text-sm leading-[1.65] text-[#4B5262]">
+                WAL-mode SQLite (<code className="font-mono text-xs text-[#0F1115]">data/outreach.db</code>) tracks
                 deduplicated URLs, enforces a 90-day company cooldown, writes snapshots to{' '}
-                <code className="font-mono text-xs text-[#141311]">data/backups/</code>, and triggers 5–7 day
-                follow-up check-ins plus a 4-hour <code className="font-mono text-xs text-[#141311]">heartbeat.py</code> pulse.
+                <code className="font-mono text-xs text-[#0F1115]">data/backups/</code>, and triggers 5–7 day
+                follow-up check-ins plus a 4-hour <code className="font-mono text-xs text-[#0F1115]">heartbeat.py</code> pulse.
               </p>
             </div>
           </div>
@@ -180,20 +162,20 @@ export function ArchitectureBento() {
       </section>
 
       {/* Dual-Track Discovery Matrix */}
-      <section ref={sourcesRef} id="sources" className="border-b border-[#DFDAD0] bg-white py-14 sm:py-16">
+      <section ref={sourcesRef} id="sources" className="border-b border-[#E2E6EC] bg-white py-14 sm:py-16">
         <div className="mx-auto max-w-6xl px-5 sm:px-8">
-          <div className="mb-8 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
+          <div className="source-track-card mb-8 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
             <div className="max-w-xl">
-              <p className="font-mono text-xs font-medium uppercase tracking-[0.08em] text-[#D94E28]">
+              <p className="font-mono text-xs font-medium uppercase tracking-[0.08em] text-[#E04F26]">
                 Dual-Track Discovery
               </p>
-              <h2 className="mt-1.5 font-serif text-3xl font-normal tracking-[-0.02em] text-[#141311] sm:text-4xl">
+              <h2 className="mt-1.5 font-serif text-3xl font-normal tracking-[-0.02em] text-[#0F1115] sm:text-4xl">
                 Open roles on ATS boards. Unlisted startups before they post.
               </h2>
             </div>
-            <p className="max-w-sm text-sm leading-relaxed text-[#58544D]">
+            <p className="max-w-sm text-sm leading-relaxed text-[#4B5262]">
               Retargeting takes zero code edits—configure board slugs, YC batches, RSS feeds, and
-              watchlist startups in <code className="font-mono text-xs text-[#141311]">user_profile.yaml</code>.
+              watchlist startups in <code className="font-mono text-xs text-[#0F1115]">user_profile.yaml</code>.
             </p>
           </div>
 
@@ -201,34 +183,34 @@ export function ArchitectureBento() {
             {DISCOVERY_TRACKS.map((group, idx) => (
               <div
                 key={group.track}
-                className="source-track-card flex flex-col justify-between rounded-xl border border-[#DFDAD0] bg-[#FAF8F4] p-6 sm:p-7"
+                className="source-track-card flex flex-col justify-between rounded-xl border border-[#E2E6EC] bg-[#F8F9FB] p-6 sm:p-7"
               >
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h3 className="font-serif text-2xl font-normal text-[#141311]">
+                    <h3 className="font-serif text-2xl font-normal text-[#0F1115]">
                       {group.track}
                     </h3>
                     <span
                       className={`rounded-full px-3 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-white ${
-                        idx === 0 ? 'bg-[#1B5E4A]' : 'bg-[#D94E28]'
+                        idx === 0 ? 'bg-[#0F766E]' : 'bg-[#E04F26]'
                       }`}
                     >
                       {group.badge}
                     </span>
                   </div>
 
-                  <p className="mt-2 text-sm leading-relaxed text-[#58544D]">{group.description}</p>
+                  <p className="mt-2 text-sm leading-relaxed text-[#4B5262]">{group.description}</p>
 
-                  <div className="mt-5 divide-y divide-[#EFECE6] rounded-lg border border-[#DFDAD0] bg-white">
+                  <div className="mt-5 divide-y divide-[#ECEFF4] rounded-lg border border-[#E2E6EC] bg-white">
                     {group.sources.map((src) => (
                       <div
                         key={src.name}
                         className="grid grid-cols-1 gap-1 px-4 py-2.5 sm:grid-cols-12 sm:items-baseline sm:gap-3"
                       >
-                        <div className="font-mono text-xs font-semibold text-[#141311] sm:col-span-4">
+                        <div className="font-mono text-xs font-semibold text-[#0F1115] sm:col-span-4">
                           {src.name}
                         </div>
-                        <div className="text-xs text-[#58544D] sm:col-span-8">{src.detail}</div>
+                        <div className="text-xs text-[#4B5262] sm:col-span-8">{src.detail}</div>
                       </div>
                     ))}
                   </div>

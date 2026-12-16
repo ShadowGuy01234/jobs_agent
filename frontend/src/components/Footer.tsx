@@ -3,21 +3,21 @@ import { GITHUB_REPO_URL } from '../data/simulationData';
 
 export function Footer() {
   return (
-    <footer className="bg-[#141311] py-10 text-[#F4F0E8]">
+    <footer className="bg-[#0F1115] py-10 text-white">
       <div className="mx-auto flex max-w-6xl flex-col justify-between gap-6 px-5 sm:px-8 md:flex-row md:items-center">
         <div>
           <div className="flex items-center gap-2.5">
             <span className="font-serif text-base font-medium text-white">Herald</span>
-            <span className="text-[#58544D]">·</span>
-            <span className="font-mono text-xs text-[#A8A298]">MIT License</span>
+            <span className="text-[#4B5262]">·</span>
+            <span className="font-mono text-xs text-[#9CA3AF]">MIT License</span>
           </div>
-          <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[#A8A298]">
+          <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[#9CA3AF]">
             Static portfolio showcase &amp; interactive pipeline simulation for Herald. Live
             scraping, LangGraph execution, and Telegram control run on your own machine or VPS.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-5 text-xs text-[#C8C2B8]">
+        <div className="flex flex-wrap items-center gap-5 text-xs text-[#D1D5DB]">
           <a
             href={`${GITHUB_REPO_URL}/blob/main/docs/ARCHITECTURE.md`}
             target="_blank"
@@ -46,7 +46,7 @@ export function Footer() {
             href={GITHUB_REPO_URL}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1 rounded bg-[#D94E28] px-3 py-1.5 font-medium text-white transition-colors hover:bg-[#C2421F]"
+            className="inline-flex items-center gap-1 rounded bg-[#E04F26] px-3 py-1.5 font-medium text-white transition-colors hover:bg-[#C8411B]"
           >
             <span>GitHub Repo</span>
             <ArrowUpRight size={13} weight="bold" />

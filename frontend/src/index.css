@@ -5,22 +5,22 @@
   --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  --color-canvas: #F4F0E8;
-  --color-surface: #FFFFFF;
-  --color-surface-dark: #141311;
-  --color-ink: #141311;
-  --color-ink-secondary: #58544D;
-  --color-ink-muted: #847F75;
-  --color-hairline: #DFDAD0;
-  --color-accent: #D94E28;
-  --color-emerald: #1B5E4A;
+  --color-canvas: #FFFFFF;
+  --color-surface-subtle: #F4F6F9;
+  --color-surface-dark: #0F1115;
+  --color-ink: #0F1115;
+  --color-ink-secondary: #4B5262;
+  --color-ink-muted: #767E8F;
+  --color-hairline: #E2E6EC;
+  --color-accent: #E04F26;
+  --color-emerald: #0F766E;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: #F4F0E8;
-    color: #141311;
+    background-color: #FFFFFF;
+    color: #0F1115;
   }
 
   body {
@@ -28,20 +28,21 @@
   }
 }
 
-/* Subtle LA studio drafting grid */
+/* Crisp architectural cool drafting grid (zero sepia) */
 .bg-architectural-grid {
+  background-color: #FFFFFF;
   background-image:
-    linear-gradient(to right, rgba(20, 19, 17, 0.04) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(20, 19, 17, 0.04) 1px, transparent 1px);
+    linear-gradient(to right, rgba(15, 17, 21, 0.036) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 17, 21, 0.036) 1px, transparent 1px);
   background-size: 40px 40px;
 }
 
-/* Dark studio grid for the 3D Hero stage & simulator left canvas */
+/* Deep carbon studio grid for 3D Hero stage & simulator console */
 .bg-dark-studio-grid {
-  background-color: #141311;
+  background-color: #0F1115;
   background-image:
-    linear-gradient(to right, rgba(244, 240, 232, 0.05) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(244, 240, 232, 0.05) 1px, transparent 1px);
+    linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
   background-size: 28px 28px;
 }
 
@@ -128,6 +129,6 @@
 }
 
 .thin-scroll::-webkit-scrollbar-thumb {
-  background: #3A3731;
+  background: #2C313C;
   border-radius: 3px;
 }

@@ -9,6 +9,7 @@ import {
   TelegramLogo,
 } from '@phosphor-icons/react';
 import { animate } from 'animejs';
+import { useScrollReveal } from '../hooks/useScrollReveal';
 
 interface CommandPreset {
   cmd: string;
@@ -121,7 +122,26 @@ export function TelegramControlCenter() {
     },
   ]);
   const [followUpState, setFollowUpState] = useState<'idle' | 'replied' | 'bumped'>('idle');
+  const sectionRef = useRef<HTMLElement | null>(null);
   const feedRef = useRef<HTMLDivElement | null>(null);
+
+  useScrollReveal(sectionRef, {
+    selector: '.tg-left-reveal',
+    translateX: -20,
+    translateY: 12,
+    staggerMs: 85,
+    duration: 620,
+    threshold: 0.12,
+  });
+
+  useScrollReveal(sectionRef, {
+    selector: '.tg-console-reveal',
+    translateY: 28,
+    scaleFrom: 0.98,
+    staggerMs: 0,
+    duration: 720,
+    threshold: 0.12,
+  });
 
   const handleRunCommand = (preset: CommandPreset) => {
     setFollowUpState('idle');
@@ -153,18 +173,18 @@ export function TelegramControlCenter() {
   }, [history, followUpState]);
 
   return (
-    <section id="telegram" className="border-b border-[#DFDAD0] bg-white py-14 sm:py-16">
+    <section ref={sectionRef} id="telegram" className="border-b border-[#E2E6EC] bg-white py-14 sm:py-16">
       <div className="mx-auto max-w-6xl px-5 sm:px-8">
-        <div className="mb-8 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
+        <div className="tg-left-reveal mb-8 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
           <div className="max-w-2xl">
-            <p className="font-mono text-xs font-medium uppercase tracking-[0.08em] text-[#D94E28]">
+            <p className="font-mono text-xs font-medium uppercase tracking-[0.08em] text-[#E04F26]">
               Pocket Command Center
             </p>
-            <h2 className="mt-1.5 font-serif text-3xl font-normal tracking-[-0.02em] text-[#141311] sm:text-4xl">
+            <h2 className="mt-1.5 font-serif text-3xl font-normal tracking-[-0.02em] text-[#0F1115] sm:text-4xl">
               Get updates, check everything, and send emails—straight from Telegram.
             </h2>
           </div>
-          <p className="max-w-sm text-sm leading-relaxed text-[#58544D]">
+          <p className="max-w-sm text-sm leading-relaxed text-[#4B5262]">
             No SSH sessions or web dashboards to babysit. Your entire outreach operation lives in
             one encrypted Telegram chat.
           </p>
@@ -173,95 +193,93 @@ export function TelegramControlCenter() {
         <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12">
           {/* LEFT: 4 Core Telegram Capabilities */}
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:col-span-5 lg:grid-cols-1">
-            <div className="rounded-xl border border-[#DFDAD0] bg-[#FAF8F4] p-4">
+            <div className="tg-left-reveal rounded-xl border border-[#E2E6EC] bg-[#F8F9FB] p-4 transition-colors hover:border-[#CBD5E1]">
               <div className="flex items-center gap-2.5">
-                <span className="flex h-7 w-7 items-center justify-center rounded-md bg-[#D94E28] text-white">
+                <span className="flex h-7 w-7 items-center justify-center rounded-md bg-[#E04F26] text-white">
                   <BellRinging size={14} weight="bold" />
                 </span>
-                <h3 className="font-serif text-lg font-medium text-[#141311]">
+                <h3 className="font-serif text-lg font-medium text-[#0F1115]">
                   Instant Match Alerts
                 </h3>
               </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-[#58544D]">
+              <p className="mt-1.5 text-xs leading-relaxed text-[#4B5262]">
                 Every discovery scoring ≥ 75 arrives as a structured card with milestone, founder
                 LinkedIn, email confidence badge, and a tailored pitch.
               </p>
             </div>
 
-            <div className="rounded-xl border border-[#DFDAD0] bg-[#FAF8F4] p-4">
+            <div className="tg-left-reveal rounded-xl border border-[#E2E6EC] bg-[#F8F9FB] p-4 transition-colors hover:border-[#CBD5E1]">
               <div className="flex items-center gap-2.5">
-                <span className="flex h-7 w-7 items-center justify-center rounded-md bg-[#1B5E4A] text-white">
+                <span className="flex h-7 w-7 items-center justify-center rounded-md bg-[#0F766E] text-white">
                   <EnvelopeSimple size={14} weight="bold" />
                 </span>
-                <h3 className="font-serif text-lg font-medium text-[#141311]">
+                <h3 className="font-serif text-lg font-medium text-[#0F1115]">
                   One-Tap Email Dispatch &amp; Follow-Ups
                 </h3>
               </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-[#58544D]">
+              <p className="mt-1.5 text-xs leading-relaxed text-[#4B5262]">
                 Tap <strong>Approve &amp; Send</strong> to fire Gmail SMTP TLS, edit drafts inline,
                 or generate a 2-sentence follow-up bump 5–7 days later.
               </p>
             </div>
 
-            <div className="rounded-xl border border-[#DFDAD0] bg-[#FAF8F4] p-4">
+            <div className="tg-left-reveal rounded-xl border border-[#E2E6EC] bg-[#F8F9FB] p-4 transition-colors hover:border-[#CBD5E1]">
               <div className="flex items-center gap-2.5">
-                <span className="flex h-7 w-7 items-center justify-center rounded-md bg-[#141311] text-white">
+                <span className="flex h-7 w-7 items-center justify-center rounded-md bg-[#0F1115] text-white">
                   <ChartBar size={14} weight="bold" />
                 </span>
-                <h3 className="font-serif text-lg font-medium text-[#141311]">
+                <h3 className="font-serif text-lg font-medium text-[#0F1115]">
                   Check Stats, Sends &amp; Logs Live
                 </h3>
               </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-[#58544D]">
-                Run <code className="font-mono text-[#141311]">/status</code>,{' '}
-                <code className="font-mono text-[#141311]">/sent_today</code>,{' '}
-                <code className="font-mono text-[#141311]">/sources</code>, or{' '}
-                <code className="font-mono text-[#141311]">/logs</code> to inspect every metric
+              <p className="mt-1.5 text-xs leading-relaxed text-[#4B5262]">
+                Run <code className="font-mono text-[#0F1115]">/status</code>,{' '}
+                <code className="font-mono text-[#0F1115]">/sent_today</code>,{' '}
+                <code className="font-mono text-[#0F1115]">/sources</code>, or{' '}
+                <code className="font-mono text-[#0F1115]">/logs</code> to inspect every metric
                 from your phone.
               </p>
             </div>
 
-            <div className="rounded-xl border border-[#DFDAD0] bg-[#FAF8F4] p-4">
+            <div className="tg-left-reveal rounded-xl border border-[#E2E6EC] bg-[#F8F9FB] p-4 transition-colors hover:border-[#CBD5E1]">
               <div className="flex items-center gap-2.5">
-                <span className="flex h-7 w-7 items-center justify-center rounded-md border border-[#DFDAD0] bg-white text-[#141311]">
+                <span className="flex h-7 w-7 items-center justify-center rounded-md border border-[#D6DBE3] bg-white text-[#0F1115]">
                   <Sliders size={14} weight="bold" />
                 </span>
-                <h3 className="font-serif text-lg font-medium text-[#141311]">
+                <h3 className="font-serif text-lg font-medium text-[#0F1115]">
                   Tune &amp; Trigger On-Demand
                 </h3>
               </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-[#58544D]">
-                Trigger <code className="font-mono text-[#141311]">/discover yc</code>, add target
-                companies (<code className="font-mono text-[#141311]">/add</code>) or channels (
-                <code className="font-mono text-[#141311]">/add_channel</code>), and adjust score
+              <p className="mt-1.5 text-xs leading-relaxed text-[#4B5262]">
+                Trigger <code className="font-mono text-[#0F1115]">/discover yc</code>, add target
+                companies (<code className="font-mono text-[#0F1115]">/add</code>) or channels (
+                <code className="font-mono text-[#0F1115]">/add_channel</code>), and adjust score
                 gates live.
               </p>
             </div>
           </div>
 
           {/* RIGHT: Interactive Telegram Command Console */}
-          <div className="flex flex-col overflow-hidden rounded-2xl border border-[#2B2925] bg-[#141311] text-[#F4F0E8] shadow-[0_20px_45px_rgba(20,19,17,0.12)] lg:col-span-7">
-            {/* Telegram Chat Header */}
-            <div className="flex items-center justify-between border-b border-[#2B2925] bg-[#1D1B18] px-5 py-3">
+          <div className="tg-console-reveal flex flex-col overflow-hidden rounded-2xl border border-[#232730] bg-[#0F1115] text-white shadow-[0_20px_45px_rgba(15,17,21,0.12)] lg:col-span-7">
+            <div className="flex items-center justify-between border-b border-[#232730] bg-[#171A21] px-5 py-3">
               <div className="flex items-center gap-3">
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#D94E28] text-white">
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#E04F26] text-white">
                   <TelegramLogo size={16} weight="fill" />
                 </span>
                 <div>
                   <div className="text-xs font-semibold text-white">Herald (@herald_bot)</div>
-                  <div className="font-mono text-[10px] text-[#7AD9B3]">
+                  <div className="font-mono text-[10px] text-[#5EEAD4]">
                     ● Connected via long-polling · 0 open ports
                   </div>
                 </div>
               </div>
-              <span className="rounded border border-[#32302B] bg-[#141311] px-2.5 py-1 font-mono text-[10px] text-[#A8A298]">
+              <span className="rounded border border-[#2C313C] bg-[#0F1115] px-2.5 py-1 font-mono text-[10px] text-[#9CA3AF]">
                 Interactive Demo
               </span>
             </div>
 
-            {/* Clickable Command Ribbon */}
-            <div className="border-b border-[#2B2925] bg-[#181715] px-4 py-2.5">
-              <div className="mb-1.5 font-mono text-[10px] uppercase tracking-wider text-[#847F75]">
+            <div className="border-b border-[#232730] bg-[#13161C] px-4 py-2.5">
+              <div className="mb-1.5 font-mono text-[10px] uppercase tracking-wider text-[#767E8F]">
                 Tap a command to test Herald in chat
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -270,7 +288,7 @@ export function TelegramControlCenter() {
                     key={preset.cmd}
                     type="button"
                     onClick={() => handleRunCommand(preset)}
-                    className="cursor-pointer rounded border border-[#32302B] bg-[#211F1C] px-2.5 py-1 font-mono text-[11px] text-[#F3B96B] transition-colors hover:border-[#D94E28] hover:bg-[#D94E28] hover:text-white active:scale-[0.97]"
+                    className="cursor-pointer rounded border border-[#2C313C] bg-[#1A1D24] px-2.5 py-1 font-mono text-[11px] text-[#FCD34D] transition-colors hover:border-[#E04F26] hover:bg-[#E04F26] hover:text-white active:scale-[0.97]"
                   >
                     {preset.label}
                   </button>
@@ -278,7 +296,6 @@ export function TelegramControlCenter() {
               </div>
             </div>
 
-            {/* Chat Feed */}
             <div
               ref={feedRef}
               className="thin-scroll flex-1 space-y-3.5 overflow-y-auto p-5"
@@ -286,32 +303,30 @@ export function TelegramControlCenter() {
             >
               {history.map((turn) => (
                 <div key={turn.id} className="tg-turn space-y-2.5">
-                  {/* User Command Bubble */}
                   <div className="flex justify-end">
-                    <div className="rounded-xl rounded-br-sm bg-[#D94E28] px-3.5 py-2 font-mono text-xs font-medium text-white">
+                    <div className="rounded-xl rounded-br-sm bg-[#E04F26] px-3.5 py-2 font-mono text-xs font-medium text-white">
                       {turn.cmd}
                     </div>
                   </div>
 
-                  {/* Herald Bot Reply Bubble */}
-                  <div className="max-w-lg rounded-xl rounded-bl-sm border border-[#2E2C28] bg-[#1E1C19] p-3.5 text-xs">
-                    <div className="mb-2 border-b border-[#2E2C28] pb-1.5 font-mono text-[11px] font-semibold text-[#7AD9B3]">
+                  <div className="max-w-lg rounded-xl rounded-bl-sm border border-[#262B35] bg-[#171A21] p-3.5 text-xs">
+                    <div className="mb-2 border-b border-[#262B35] pb-1.5 font-mono text-[11px] font-semibold text-[#5EEAD4]">
                       {turn.replyTitle}
                     </div>
-                    <div className="space-y-1 font-mono text-[11px] leading-relaxed text-[#E4DFD4]">
+                    <div className="space-y-1 font-mono text-[11px] leading-relaxed text-[#E5E7EB]">
                       {turn.replyLines.map((line) => (
                         <div key={line}>{line}</div>
                       ))}
                     </div>
 
                     {turn.hasFollowUpButtons && (
-                      <div className="mt-3 border-t border-[#2E2C28] pt-2.5">
+                      <div className="mt-3 border-t border-[#262B35] pt-2.5">
                         {followUpState === 'idle' ? (
                           <div className="grid grid-cols-2 gap-2">
                             <button
                               type="button"
                               onClick={() => setFollowUpState('replied')}
-                              className="flex cursor-pointer items-center justify-center gap-1.5 rounded bg-[#1B5E4A] px-2.5 py-1.5 text-[11px] font-medium text-white transition-colors hover:bg-[#154A3A]"
+                              className="flex cursor-pointer items-center justify-center gap-1.5 rounded bg-[#0F766E] px-2.5 py-1.5 text-[11px] font-medium text-white transition-colors hover:bg-[#0D625B]"
                             >
                               <CheckCircle size={12} weight="fill" />
                               <span>Got Reply</span>
@@ -319,19 +334,19 @@ export function TelegramControlCenter() {
                             <button
                               type="button"
                               onClick={() => setFollowUpState('bumped')}
-                              className="flex cursor-pointer items-center justify-center gap-1.5 rounded border border-[#3B3730] bg-[#26231F] px-2.5 py-1.5 text-[11px] font-medium text-[#F4F0E8] transition-colors hover:border-[#D94E28]"
+                              className="flex cursor-pointer items-center justify-center gap-1.5 rounded border border-[#2C313C] bg-[#1F242D] px-2.5 py-1.5 text-[11px] font-medium text-white transition-colors hover:border-[#E04F26]"
                             >
                               <PaperPlaneTilt size={12} weight="fill" />
                               <span>Draft 2-Line Bump</span>
                             </button>
                           </div>
                         ) : followUpState === 'replied' ? (
-                          <div className="rounded bg-[#1B5E4A]/25 px-3 py-1.5 font-mono text-[11px] text-[#7AD9B3]">
+                          <div className="rounded bg-[#0F766E]/25 px-3 py-1.5 font-mono text-[11px] text-[#5EEAD4]">
                             Marked active conversation in SQLite — follow-up reminders paused.
                           </div>
                         ) : (
-                          <div className="space-y-1.5 rounded border border-[#32302B] bg-[#141311] p-2.5 text-[11px] text-[#E4DFD4]">
-                            <div className="font-mono text-[10px] text-[#F3B96B]">
+                          <div className="space-y-1.5 rounded border border-[#2C313C] bg-[#0F1115] p-2.5 text-[11px] text-[#E5E7EB]">
+                            <div className="font-mono text-[10px] text-[#FCD34D]">
                               Re: CodeMorph AST runtime (Ready to send)
                             </div>
                             <p className="leading-relaxed">
