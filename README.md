@@ -1,10 +1,12 @@
-# Job Outreach Agent
+# Herald
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
 [![Tests](https://img.shields.io/badge/tests-pytest-0A9EDC.svg)](tests)
 
-An autonomous, AI-powered outreach pipeline that discovers **active job postings, early-stage startups, and stealth ventures** (Pre-Seed to Series C, spanning Remote, Indian, and global tech hubs), scores each one against your profile, finds founder contacts and verified emails, drafts hyper-personalized cold outreach, and waits for your explicit approval on Telegram before sending anything.
+**Herald** is an autonomous, AI-powered job and startup scout with **Telegram as its pocket control center**. It discovers **active engineering openings, early-stage launches, and stealth ventures** (Pre-Seed to Series C across Remote, India, and global hubs), scores each one against your resume, finds founder contacts and verified emails, drafts hyper-personalized outreach, and lets you monitor everything, edit drafts, and send real Gmail SMTP emails right from Telegram.
+
+> **Interactive Showcase:** A zero-backend static frontend and animated pipeline simulation lives in [`frontend/`](frontend/README.md) so portfolio visitors can see Herald run end-to-end without deploying the Python backend.
 
 This started as a personal job-search tool and is shared here as a working reference / portfolio project. Fork it, point it at your own profile, and run your own search. It's not a maintained product — issues and PRs are welcome, but there's no support guarantee.
 
@@ -25,7 +27,8 @@ This started as a personal job-search tool and is shared here as a working refer
 
 ## Features
 
-- **Dual-track discovery** — Track A pulls active job openings from Ashby, Greenhouse, and Lever. Track B surfaces early-stage and stealth companies with no job posting yet, via YC batches, Product Hunt launches, Hacker News (`Launch HN` / `Show HN`), Indian startup media (Inc42, Entrackr, YourStory), SEC Form D filings, VC feeds, and Tavily search sweeps.
+- **Telegram as your full control center** — receive real-time opportunity cards, review queued matches (`/review`), inspect daily sends (`/sent_today`), check pipeline stats & logs (`/status`, `/logs`), trigger scans (`/discover`), add target companies/channels on the fly (`/add`, `/add_channel`), edit drafts, and dispatch real Gmail SMTP emails with a single tap (**Approve & Send**).
+- **Dual-track discovery** — Track A pulls active job openings from Ashby, Greenhouse, and Lever. Track B surfaces early-stage and stealth companies with no job posting yet, via YC batches, Product Hunt launches, Hacker News (`Launch HN` / `Show HN`), Indian startup media (Inc42, Entrackr, YourStory), SEC Form D filings, VC feeds, public Telegram job channels, and Tavily search sweeps.
 - **Multi-provider AI gateway** — TokenRouter as the primary gateway (`TOKENROUTER_API_KEY`), with drop-in support for OpenRouter (`OPENROUTER_API_KEY`) and Groq (`GROQ_API_KEY`) for scoring and drafting.
 - **Human-in-the-loop send gate** — email delivery is isolated outside the autonomous agent graph. Nothing goes out until you tap **Approve & Send** in Telegram.
 - **Automated follow-ups** — tracks sent emails and prompts a 5–7 day check-in on Telegram, generating a short follow-up draft on demand.
@@ -173,8 +176,14 @@ The scheduler writes timestamped SQLite snapshots to `data/backups/`. Point any 
 | Command / Action | Description |
 | :--- | :--- |
 | `/status` | View pipeline metrics (Discovered, Evaluated, Sent, Replies). |
-| `/profile` | View candidate profile summary, target stages, and active filters. |
+| `/review` | Pull up pending opportunities waiting for review. |
+| `/sent_today` | Inspect all outreach emails sent today. |
 | `/discover [source]` | Trigger an on-demand discovery scan (`yc`, `producthunt`, `india`, `sec_edgar`, `ashby`). |
+| `/sources` | List all configured discovery sources and status. |
+| `/channels` / `/add_channel` | View or add public Telegram job channels to monitor. |
+| `/add` | Manually queue a company or job URL directly from Telegram. |
+| `/logs` | Tail recent system logs right in chat. |
+| `/profile` | View candidate profile summary, target stages, and active filters. |
 | `/set min_score [N]` | Update minimum fit score threshold (e.g. `/set min_score 80`). |
 | `/dry_run [on\|off]` | Toggle simulated vs live Gmail SMTP sending. |
 | **Approve & Send** | Dispatches email via Gmail SMTP and records in sent history. |

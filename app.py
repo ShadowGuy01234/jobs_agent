@@ -102,9 +102,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="Personal AI Job & Startup Outreach System",
+    title="Herald — Autonomous Job & Startup Outreach Agent",
     version="0.1.0",
-    description="Autonomous dual-track discovery, candidate fit evaluation, and Telegram human-in-the-loop outreach.",
+    description="Herald: autonomous dual-track discovery, candidate fit evaluation, and Telegram-controlled outreach.",
     lifespan=lifespan,
 )
 

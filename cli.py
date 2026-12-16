@@ -1,4 +1,4 @@
-"""Command-line interface for the Personal AI Outreach System."""
+"""Command-line interface for Herald (Autonomous Job & Startup Outreach Agent)."""
 
 import argparse
 import asyncio
@@ -26,7 +26,7 @@ if hasattr(sys.stdout, "reconfigure"):
 
 
 async def main_async():
-    parser = argparse.ArgumentParser(description="Personal AI Job & Startup Outreach CLI")
+    parser = argparse.ArgumentParser(description="Herald — Job & Startup Outreach CLI")
     subparsers = parser.add_subparsers(dest="command", help="Command to execute")
 
     # Command: status
