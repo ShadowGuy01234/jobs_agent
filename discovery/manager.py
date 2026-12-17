@@ -8,6 +8,7 @@ from typing import Dict, List, Optional
 from config import settings
 from db.database import (
     get_or_create_company,
+    is_bot_paused,
     is_company_contacted_recently,
     log_audit,
     opportunity_exists,
@@ -176,6 +177,9 @@ class DiscoveryManager:
         self, sources: Optional[List[str]] = None, limit_per_source: int = 15
     ) -> List[int]:
         """Run multiple connectors concurrently and ingest discoveries."""
+        if is_bot_paused(db_path=self.db_path):
+            logger.info("Skipping discovery sweep: bot is currently paused.")
+            return []
         target_sources = sources or list(self.connectors.keys())
         tasks = [self.run_connector(src, limit=limit_per_source) for src in target_sources]
         results = await asyncio.gather(*tasks, return_exceptions=True)

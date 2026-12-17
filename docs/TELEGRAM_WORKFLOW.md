@@ -129,4 +129,6 @@ Did you receive a reply or schedule an intro?
 - `/discover [yc|ph|hn|india|sec|ashby]` — Trigger an instant discovery scan.
 - `/set stages pre_seed,seed,series_a` — Update stage targeting.
 - `/set min_score 80` — Update minimum fit threshold.
-- `/pause` / `/resume` — Toggle automated discovery jobs.
+- `/stop` / `/pause [duration]` — Stop all scraping, discovery, and email sending indefinitely (or for a timer-based cooldown like `/pause 2h`, `/stop 30m`, `/pause 3d`).
+- `/cooldown` — Open quick-select inline buttons (`30m`, `1h`, `2h`, `6h`, `12h`, `24h`, `3d`, or `Stop Indefinitely`).
+- `/resume` — Restart scraping and email sending immediately.

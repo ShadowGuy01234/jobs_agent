@@ -1,10 +1,11 @@
 """Interactive Telegram Bot Controller using Long-Polling and Inline Keyboards."""
 
 import asyncio
+from datetime import datetime
 import html
 import logging
 import re
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ParseMode
 from telegram.ext import (
@@ -21,6 +22,8 @@ from bot.card_renderer import render_follow_up_card, render_opportunity_card
 from config import settings
 from db.database import (
     count_sends_today,
+    format_duration_human,
+    get_bot_pause_state,
     get_db_connection,
     get_pattern_used_for_contact,
     get_sent_emails_today,
@@ -28,6 +31,7 @@ from db.database import (
     log_audit,
     record_pattern_success,
     set_app_setting,
+    set_bot_paused,
     update_contact_email,
     update_draft_body,
     update_follow_up_status,
@@ -38,6 +42,74 @@ from pipeline.orchestrator import PipelineOrchestrator
 from profile.parser import load_user_profile
 
 logger = logging.getLogger(__name__)
+
+_DURATION_PART_RE = re.compile(
+    r"(\d+(?:\.\d+)?)\s*(w|wk|wks|week|weeks|d|day|days|h|hr|hrs|hour|hours|m|min|mins|minute|minutes|s|sec|secs|second|seconds)\b",
+    re.IGNORECASE,
+)
+_UNIT_SECONDS = {
+    "w": 7 * 86400,
+    "wk": 7 * 86400,
+    "wks": 7 * 86400,
+    "week": 7 * 86400,
+    "weeks": 7 * 86400,
+    "d": 86400,
+    "day": 86400,
+    "days": 86400,
+    "h": 3600,
+    "hr": 3600,
+    "hrs": 3600,
+    "hour": 3600,
+    "hours": 3600,
+    "m": 60,
+    "min": 60,
+    "mins": 60,
+    "minute": 60,
+    "minutes": 60,
+    "s": 1,
+    "sec": 1,
+    "secs": 1,
+    "second": 1,
+    "seconds": 1,
+}
+_MAX_COOLDOWN_SECONDS = 365 * 86400
+_INDEFINITE_WORDS = {"indefinite", "indefinitely", "forever", "inf", "manual", "until_resume"}
+
+
+def parse_duration_seconds(raw: str) -> Optional[int]:
+    """Parse a human duration like '30m', '2h', '1h30m', '3d' into seconds."""
+    text = (raw or "").strip()
+    if not text:
+        return None
+    matches = list(_DURATION_PART_RE.finditer(text))
+    if not matches:
+        return None
+    # Reject strings containing unrecognized trailing/middle tokens (e.g. '2h foo').
+    consumed = "".join(m.group(0) for m in matches).replace(" ", "")
+    if consumed.lower() != text.replace(" ", "").lower():
+        return None
+
+    total = 0.0
+    for m in matches:
+        val = float(m.group(1))
+        unit = m.group(2).lower()
+        total += val * _UNIT_SECONDS[unit]
+
+    seconds = int(round(total))
+    if seconds < 1:
+        return None
+    return min(seconds, _MAX_COOLDOWN_SECONDS)
+
+
+def _format_until_display(until_raw: Optional[str]) -> str:
+    """Format an ISO timestamp into a concise local display string."""
+    if not until_raw:
+        return "manual resume"
+    try:
+        dt = datetime.fromisoformat(until_raw)
+        return dt.strftime("%Y-%m-%d %I:%M %p")
+    except ValueError:
+        return str(until_raw)
 
 
 class TelegramBotController:
@@ -207,6 +279,9 @@ class TelegramBotController:
             await query.message.reply_text("⚠️ No recipient address on file for this thread.")
             return
 
+        if await self._reply_if_paused(query.message, "sending follow-up emails"):
+            return
+
         if settings.DRY_RUN:
             logger.info(f"[DRY_RUN] Simulated follow-up bump to {recipient}: {draft['subject']}")
         else:
@@ -240,16 +315,197 @@ class TelegramBotController:
         await query.message.reply_text(f"{tag} follow-up bump to <code>{html.escape(recipient)}</code>.",
                                        parse_mode=ParseMode.HTML)
 
+    def _format_pause_panel(self, pause_state: Dict[str, Any]) -> Tuple[str, InlineKeyboardMarkup]:
+        """Build HTML status text and inline controls for pause/cooldown/resume."""
+        if pause_state.get("paused"):
+            if pause_state.get("mode") == "timed":
+                rem = format_duration_human(pause_state.get("remaining_seconds") or 0)
+                until_disp = html.escape(_format_until_display(pause_state.get("pause_until")))
+                text = (
+                    "⏸️ <b>Bot Paused (Cooldown Timer)</b>\n\n"
+                    "• <b>Scraping / Discovery:</b> Stopped\n"
+                    "• <b>Auto-Send &amp; Emails:</b> Stopped\n"
+                    f"• <b>Time Remaining:</b> {html.escape(rem)}\n"
+                    f"• <b>Auto-Resumes At:</b> <code>{until_disp}</code>\n\n"
+                    "Tap <b>Resume Now</b> or send <code>/resume</code> anytime to start again early."
+                )
+                row1 = [
+                    InlineKeyboardButton("▶️ Resume Now", callback_data="bot_resume"),
+                    InlineKeyboardButton("🛑 Stop Indefinitely", callback_data="bot_pause_indef"),
+                ]
+            else:
+                text = (
+                    "🛑 <b>Bot Stopped Indefinitely</b>\n\n"
+                    "• <b>Scraping / Discovery:</b> Stopped\n"
+                    "• <b>Auto-Send &amp; Emails:</b> Stopped\n\n"
+                    "The bot will not scrape or send emails until you send <code>/resume</code> or tap <b>Resume Now</b>."
+                )
+                row1 = [
+                    InlineKeyboardButton("▶️ Resume Now", callback_data="bot_resume"),
+                ]
+
+            keyboard = InlineKeyboardMarkup(
+                [
+                    row1,
+                    [
+                        InlineKeyboardButton("⏱️ 1h", callback_data="bot_pause_3600"),
+                        InlineKeyboardButton("⏱️ 6h", callback_data="bot_pause_21600"),
+                        InlineKeyboardButton("⏱️ 24h", callback_data="bot_pause_86400"),
+                        InlineKeyboardButton("⏱️ 3d", callback_data="bot_pause_259200"),
+                    ],
+                ]
+            )
+            return text, keyboard
+
+        text = (
+            "🟢 <b>Bot is Currently Active</b>\n\n"
+            "Choose a timed cooldown or stop the bot indefinitely:\n"
+            "• <code>/stop</code> or <code>/pause</code> — Stop indefinitely until <code>/resume</code>\n"
+            "• <code>/pause 2h</code> / <code>/stop 30m</code> / <code>/pause 3d</code> — Timed cooldown"
+        )
+        keyboard = InlineKeyboardMarkup(
+            [
+                [
+                    InlineKeyboardButton("⏱️ 30m", callback_data="bot_pause_1800"),
+                    InlineKeyboardButton("⏱️ 1h", callback_data="bot_pause_3600"),
+                    InlineKeyboardButton("⏱️ 2h", callback_data="bot_pause_7200"),
+                ],
+                [
+                    InlineKeyboardButton("⏱️ 6h", callback_data="bot_pause_21600"),
+                    InlineKeyboardButton("⏱️ 12h", callback_data="bot_pause_43200"),
+                    InlineKeyboardButton("⏱️ 24h", callback_data="bot_pause_86400"),
+                ],
+                [
+                    InlineKeyboardButton("⏱️ 3d", callback_data="bot_pause_259200"),
+                    InlineKeyboardButton("🛑 Stop Indefinitely", callback_data="bot_pause_indef"),
+                ],
+            ]
+        )
+        return text, keyboard
+
+    async def _reply_if_paused(self, message: Any, action_label: str) -> bool:
+        """If the bot is paused, inform the user with a Resume button and return True."""
+        pause_state = get_bot_pause_state()
+        if not pause_state.get("paused"):
+            return False
+
+        if pause_state.get("mode") == "timed":
+            rem = format_duration_human(pause_state.get("remaining_seconds") or 0)
+            until_disp = html.escape(_format_until_display(pause_state.get("pause_until")))
+            text = (
+                f"⏸️ <b>Bot is paused</b> ({html.escape(rem)} left, until <code>{until_disp}</code>).\n"
+                f"{html.escape(action_label.capitalize())} is disabled until you resume."
+            )
+        else:
+            text = (
+                "🛑 <b>Bot is stopped indefinitely.</b>\n"
+                f"{html.escape(action_label.capitalize())} is disabled until you send <code>/resume</code>."
+            )
+
+        await message.reply_text(
+            text,
+            parse_mode=ParseMode.HTML,
+            reply_markup=InlineKeyboardMarkup(
+                [[InlineKeyboardButton("▶️ Resume Now", callback_data="bot_resume")]]
+            ),
+        )
+        return True
+
+    async def cmd_pause(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """Handle /stop [duration] and /pause [duration] commands."""
+        if not self.is_authorized(update):
+            return
+
+        args = context.args or []
+        raw_arg = " ".join(args).strip()
+
+        if not raw_arg or raw_arg.lower() in _INDEFINITE_WORDS:
+            state = set_bot_paused(True, reason="Stopped indefinitely via Telegram")
+            text, keyboard = self._format_pause_panel(state)
+            await update.message.reply_text(text, reply_markup=keyboard, parse_mode=ParseMode.HTML)
+            return
+
+        seconds = parse_duration_seconds(raw_arg)
+        if seconds is None:
+            await update.message.reply_text(
+                f"⚠️ <b>Invalid cooldown duration:</b> <code>{html.escape(raw_arg)}</code>\n\n"
+                "Include a unit like <code>30m</code>, <code>2h</code>, <code>1h30m</code>, or <code>3d</code>:\n"
+                "• <code>/pause 2h</code> — Pause for 2 hours\n"
+                "• <code>/stop</code> — Stop indefinitely until <code>/resume</code>\n"
+                "• <code>/cooldown</code> — Open quick timer buttons",
+                parse_mode=ParseMode.HTML,
+            )
+            return
+
+        state = set_bot_paused(True, duration_seconds=seconds)
+        text, keyboard = self._format_pause_panel(state)
+        await update.message.reply_text(text, reply_markup=keyboard, parse_mode=ParseMode.HTML)
+
+    async def cmd_cooldown(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """Handle /cooldown [duration] — set a timed cooldown or open quick-select buttons."""
+        if not self.is_authorized(update):
+            return
+
+        if context.args:
+            await self.cmd_pause(update, context)
+            return
+
+        state = get_bot_pause_state()
+        text, keyboard = self._format_pause_panel(state)
+        await update.message.reply_text(text, reply_markup=keyboard, parse_mode=ParseMode.HTML)
+
+    async def cmd_resume(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """Handle /resume (and /unpause, /start_bot) to restart scraping & outreach."""
+        if not self.is_authorized(update):
+            return
+
+        current = get_bot_pause_state()
+        if current.get("paused"):
+            set_bot_paused(False, reason="Resumed via Telegram command")
+            await update.message.reply_text(
+                "▶️ <b>Bot Resumed!</b>\n\n"
+                "• <b>Scraping / Discovery:</b> Active\n"
+                "• <b>Auto-Send &amp; Emails:</b> Active\n\n"
+                "Scheduled sweeps and outreach will proceed normally.",
+                parse_mode=ParseMode.HTML,
+            )
+        else:
+            await update.message.reply_text(
+                "🟢 <b>Bot is already active</b> (not paused).",
+                parse_mode=ParseMode.HTML,
+                reply_markup=InlineKeyboardMarkup(
+                    [[InlineKeyboardButton("⏸️ Pause / Cooldown", callback_data="bot_cooldown_menu")]]
+                ),
+            )
+
     async def cmd_start(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         """Handle /start and /help commands."""
         if not self.is_authorized(update):
             return
 
         user_chat_id = update.effective_chat.id
+        pause_state = get_bot_pause_state()
+        pause_banner = ""
+        reply_markup = None
+        if pause_state.get("paused"):
+            if pause_state.get("mode") == "timed":
+                rem = format_duration_human(pause_state.get("remaining_seconds") or 0)
+                until_disp = html.escape(_format_until_display(pause_state.get("pause_until")))
+                pause_banner = f"⏸️ <b>Status: PAUSED</b> ({html.escape(rem)} left, until <code>{until_disp}</code>)\n\n"
+            else:
+                pause_banner = "🛑 <b>Status: STOPPED INDEFINITELY</b> (send <code>/resume</code> to restart)\n\n"
+            reply_markup = InlineKeyboardMarkup(
+                [[InlineKeyboardButton("▶️ Resume Now", callback_data="bot_resume")]]
+            )
+
         msg = (
             "🤖 <b>Personal AI Startup & Job Outreach Bot</b>\n\n"
+            f"{pause_banner}"
             f"Your Chat ID: <code>{user_chat_id}</code>\n\n"
             "<b>Available Commands:</b>\n"
+            "• <code>/stop</code> or <code>/pause [duration]</code> — Stop scraping &amp; sending (e.g. <code>/pause 2h</code>, <code>/stop</code>)\n"
+            "• <code>/cooldown</code> — Open timer-based cooldown buttons (30m, 1h, 6h, 24h, 3d)\n"
+            "• <code>/resume</code> — Restart scraping &amp; sending immediately\n"
             "• <code>/review</code> — Review all opportunities pending approval\n"
             "• <code>/sent_today</code> — View all emails sent today\n"
             "• <code>/clear</code> — Clear pending reviews and backlog queue (e.g. <code>/clear reviews</code>)\n"
@@ -265,7 +521,7 @@ class TelegramBotController:
             "• <code>/logs</code> — View recent diagnostic logs for debugging\n"
             "• <code>/help</code> — Show this menu\n"
         )
-        await update.message.reply_text(msg, parse_mode=ParseMode.HTML)
+        await update.message.reply_text(msg, parse_mode=ParseMode.HTML, reply_markup=reply_markup)
 
     async def cmd_review(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         """Handle /review command — send cards for all opportunities pending approval."""
@@ -296,9 +552,24 @@ class TelegramBotController:
 
         stats = get_system_stats()
         dry_run_tag = "🟡 DRY-RUN (Simulated)" if settings.DRY_RUN else "🟢 LIVE SMTP"
+        pause_state = get_bot_pause_state()
+        reply_markup = None
+        if pause_state.get("paused"):
+            if pause_state.get("mode") == "timed":
+                rem = format_duration_human(pause_state.get("remaining_seconds") or 0)
+                until_disp = html.escape(_format_until_display(pause_state.get("pause_until")))
+                bot_state_line = f"⏸️ Paused ({html.escape(rem)} left, until <code>{until_disp}</code>)"
+            else:
+                bot_state_line = "🛑 Stopped indefinitely (send <code>/resume</code>)"
+            reply_markup = InlineKeyboardMarkup(
+                [[InlineKeyboardButton("▶️ Resume Now", callback_data="bot_resume")]]
+            )
+        else:
+            bot_state_line = "🟢 Active"
 
         msg = (
             f"📊 <b>Pipeline Statistics ({dry_run_tag})</b>\n\n"
+            f"• <b>Bot State:</b> {bot_state_line}\n"
             f"• <b>Total Companies Tracked:</b> {stats.get('total_companies', 0)}\n"
             f"• <b>Discovered Opportunities:</b> {stats.get('opportunities_discovered', 0)}\n"
             f"• <b>Pending Your Approval:</b> {stats.get('opportunities_pending_approval', 0)}\n"
@@ -308,7 +579,7 @@ class TelegramBotController:
             f"• <b>Rejected:</b> {stats.get('opportunities_rejected', 0)}\n\n"
             "<i>Tip: Send <code>/review</code> to see pending cards.</i>"
         )
-        await update.message.reply_text(msg, parse_mode=ParseMode.HTML)
+        await update.message.reply_text(msg, parse_mode=ParseMode.HTML, reply_markup=reply_markup)
 
     async def cmd_sent_today(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         """Handle /sent_today command — list all emails dispatched today."""
@@ -425,6 +696,9 @@ class TelegramBotController:
         # If user asked for list / help
         if source in ["list", "sources", "help"]:
             await self.cmd_sources(update, context)
+            return
+
+        if await self._reply_if_paused(update.message, "discovery scraping"):
             return
 
         from db.database import get_unscored_opportunity_ids
@@ -638,10 +912,52 @@ class TelegramBotController:
             except Exception:
                 logger.error("Additionally failed to notify user of the callback error.", exc_info=True)
 
+    async def _edit_or_reply(
+        self, query: Any, text: str, reply_markup: Optional[InlineKeyboardMarkup] = None
+    ) -> None:
+        """Update the inline control message in place, falling back to a fresh reply."""
+        try:
+            await query.edit_message_text(text, reply_markup=reply_markup, parse_mode=ParseMode.HTML)
+        except Exception:
+            await query.message.reply_text(text, reply_markup=reply_markup, parse_mode=ParseMode.HTML)
+
     async def _route_callback_query(self, query, data: str, chat_id: str) -> None:
         """Dispatch a single callback query action. Raised exceptions are caught by the caller."""
+        # 0. Bot Pause / Cooldown / Resume Controls
+        if data == "bot_resume":
+            set_bot_paused(False, reason="Resumed via Telegram button")
+            await self._edit_or_reply(
+                query,
+                "▶️ <b>Bot Resumed!</b>\n\n"
+                "• <b>Scraping / Discovery:</b> Active\n"
+                "• <b>Auto-Send &amp; Emails:</b> Active\n\n"
+                "Scheduled sweeps and outreach will proceed normally.",
+            )
+            return
+
+        if data == "bot_pause_indef":
+            state = set_bot_paused(True, reason="Stopped indefinitely via Telegram button")
+            text, keyboard = self._format_pause_panel(state)
+            await self._edit_or_reply(query, text, reply_markup=keyboard)
+            return
+
+        if data == "bot_cooldown_menu":
+            state = get_bot_pause_state()
+            text, keyboard = self._format_pause_panel(state)
+            await self._edit_or_reply(query, text, reply_markup=keyboard)
+            return
+
+        if data.startswith("bot_pause_"):
+            seconds = int(data.replace("bot_pause_", ""))
+            state = set_bot_paused(True, duration_seconds=seconds)
+            text, keyboard = self._format_pause_panel(state)
+            await self._edit_or_reply(query, text, reply_markup=keyboard)
+            return
+
         # 1. Opportunity Actions
         if data.startswith("approve_"):
+            if await self._reply_if_paused(query.message, "sending emails"):
+                return
             opp_id = int(data.replace("approve_", ""))
             await query.edit_message_reply_markup(reply_markup=None)
             await query.message.reply_text("⏳ Resuming thread & dispatching email...")
@@ -762,6 +1078,8 @@ class TelegramBotController:
             await self._draft_follow_up_bump(sent_id, query)
 
         elif data.startswith("fu_send_"):
+            if await self._reply_if_paused(query.message, "sending follow-up emails"):
+                return
             draft_id = int(data.replace("fu_send_", ""))
             await query.edit_message_reply_markup(reply_markup=None)
             await self._send_follow_up_bump(draft_id, query)
@@ -825,6 +1143,8 @@ class TelegramBotController:
         self, update: Update, context: ContextTypes.DEFAULT_TYPE, raw_text: str
     ) -> None:
         """Parse a forwarded/pasted hiring post, evaluate fit, and push an Approve card."""
+        if await self._reply_if_paused(update.message, "processing shared posts"):
+            return
         from pipeline.ingest import ingest_and_process_shared_post
 
         await update.message.reply_text(
@@ -1164,6 +1484,13 @@ class TelegramBotController:
         # Add Command Handlers
         app.add_handler(CommandHandler("start", self.cmd_start))
         app.add_handler(CommandHandler("help", self.cmd_start))
+        app.add_handler(CommandHandler("stop", self.cmd_pause))
+        app.add_handler(CommandHandler("pause", self.cmd_pause))
+        app.add_handler(CommandHandler("cooldown", self.cmd_cooldown))
+        app.add_handler(CommandHandler("resume", self.cmd_resume))
+        app.add_handler(CommandHandler("unpause", self.cmd_resume))
+        app.add_handler(CommandHandler("start_bot", self.cmd_resume))
+        app.add_handler(CommandHandler("resume_bot", self.cmd_resume))
         app.add_handler(CommandHandler("review", self.cmd_review))
         app.add_handler(CommandHandler("sent_today", self.cmd_sent_today))
         app.add_handler(CommandHandler("senttoday", self.cmd_sent_today))

@@ -12,7 +12,12 @@ import uvicorn
 from backup import create_database_backup
 from bot.telegram_bot import TelegramBotController
 from config import settings
-from db.database import apply_persisted_settings, get_system_stats, init_db
+from db.database import (
+    apply_persisted_settings,
+    get_bot_pause_state,
+    get_system_stats,
+    init_db,
+)
 from discovery.manager import DiscoveryManager
 from heartbeat import run_anti_idle_pulse
 from scheduler import OutreachScheduler
@@ -112,19 +117,44 @@ app = FastAPI(
 @app.get("/health")
 async def health():
     """Health check endpoint."""
-    return {"status": "ok", "dry_run": settings.DRY_RUN, "heartbeat_enabled": settings.ORACLE_HEARTBEAT_ENABLED}
+    pause_state = get_bot_pause_state()
+    return {
+        "status": "ok",
+        "dry_run": settings.DRY_RUN,
+        "heartbeat_enabled": settings.ORACLE_HEARTBEAT_ENABLED,
+        "paused": pause_state["paused"],
+        "pause_mode": pause_state["mode"],
+        "pause_until": pause_state["pause_until"],
+    }
 
 
 @app.get("/status")
 async def status():
     """Pipeline and database statistics."""
     stats = get_system_stats()
-    return JSONResponse(content={"status": "running", "metrics": stats, "dry_run": settings.DRY_RUN})
+    pause_state = get_bot_pause_state()
+    return JSONResponse(
+        content={
+            "status": "paused" if pause_state["paused"] else "running",
+            "paused": pause_state["paused"],
+            "pause_mode": pause_state["mode"],
+            "pause_until": pause_state["pause_until"],
+            "metrics": stats,
+            "dry_run": settings.DRY_RUN,
+        }
+    )
 
 
 @app.post("/trigger/discovery")
 async def trigger_discovery(background_tasks: BackgroundTasks, source: Optional[str] = None):
     """Manually trigger discovery sweep via API."""
+    pause_state = get_bot_pause_state()
+    if pause_state["paused"]:
+        return {
+            "status": "paused",
+            "pause_mode": pause_state["mode"],
+            "pause_until": pause_state["pause_until"],
+        }
     if scheduler_instance:
         background_tasks.add_task(scheduler_instance.run_scheduled_discovery)
         return {"status": "discovery_triggered", "source": source or "all"}
@@ -134,6 +164,13 @@ async def trigger_discovery(background_tasks: BackgroundTasks, source: Optional[
 @app.post("/trigger/followup")
 async def trigger_followup(background_tasks: BackgroundTasks):
     """Manually trigger 5-day follow-up check-in scanner."""
+    pause_state = get_bot_pause_state()
+    if pause_state["paused"]:
+        return {
+            "status": "paused",
+            "pause_mode": pause_state["mode"],
+            "pause_until": pause_state["pause_until"],
+        }
     if scheduler_instance:
         background_tasks.add_task(scheduler_instance.run_follow_up_check)
         return {"status": "followup_check_triggered"}
@@ -162,6 +199,14 @@ class IngestTextRequest(BaseModel):
 @app.post("/ingest/text")
 async def ingest_text(payload: IngestTextRequest):
     """Ingest a forwarded/shared hiring post (WhatsApp, LinkedIn, shortcut) and run the pipeline."""
+    pause_state = get_bot_pause_state()
+    if pause_state["paused"]:
+        return {
+            "status": "paused",
+            "pause_mode": pause_state["mode"],
+            "pause_until": pause_state["pause_until"],
+        }
+
     from pipeline.ingest import ingest_and_process_shared_post
 
     res = await ingest_and_process_shared_post(

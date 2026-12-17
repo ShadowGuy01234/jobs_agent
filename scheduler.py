@@ -23,9 +23,11 @@ from db.database import (
     count_alert_cards_today,
     count_sends_today,
     get_auto_send_candidates,
+    get_bot_pause_state,
     get_opportunity_evaluation_summary,
     get_pending_follow_ups,
     get_unscored_opportunity_ids,
+    is_bot_paused,
     log_audit,
 )
 from discovery.board_tokens import expand_board_tokens
@@ -89,8 +91,39 @@ class OutreachScheduler:
             else:
                 logger.warning(f"Failed to send Telegram message: {e}")
 
+    async def _ensure_not_paused(self, job_name: str) -> bool:
+        """Check persistent pause state; auto-notify if a timed cooldown just expired."""
+        pause_state = get_bot_pause_state(db_path=self.orchestrator.db_path)
+        if pause_state.get("auto_resumed"):
+            await self._send_telegram(
+                "▶️ <b>Cooldown Expired — Bot Automatically Resumed</b>\n\n"
+                "• <b>Scraping / Discovery:</b> Active\n"
+                "• <b>Auto-Send &amp; Emails:</b> Active"
+            )
+            return True
+        if pause_state.get("paused"):
+            until_str = pause_state.get("pause_until")
+            detail = f"until {until_str}" if until_str else "indefinitely"
+            logger.info(f"Skipping {job_name}: bot is paused ({detail}).")
+            return False
+        return True
+
+    async def check_pause_expiry(self) -> None:
+        """Periodic check to notify Telegram promptly when a timed cooldown expires."""
+        pause_state = get_bot_pause_state(db_path=self.orchestrator.db_path)
+        if pause_state.get("auto_resumed"):
+            logger.info("Bot cooldown timer expired; automatically resumed.")
+            await self._send_telegram(
+                "▶️ <b>Cooldown Expired — Bot Automatically Resumed</b>\n\n"
+                "• <b>Scraping / Discovery:</b> Active\n"
+                "• <b>Auto-Send &amp; Emails:</b> Active"
+            )
+
     async def run_scheduled_discovery(self) -> None:
         """Hourly rotating discovery sweep (2 sources per hour) with Telegram report."""
+        if not await self._ensure_not_paused("scheduled discovery"):
+            return
+
         total_sources = len(ROTATING_SOURCES)
         s1 = ROTATING_SOURCES[self.current_source_index % total_sources]
         s2 = ROTATING_SOURCES[(self.current_source_index + 1) % total_sources]
@@ -134,6 +167,9 @@ class OutreachScheduler:
 
             # 3. Process opportunities through LangGraph pipeline
             for i, opp_id in enumerate(limit_to_process):
+                if is_bot_paused(db_path=self.orchestrator.db_path):
+                    logger.info("Bot was paused mid-sweep; halting remaining discovery evaluations.")
+                    break
                 try:
                     if i > 0:
                         await asyncio.sleep(1.5)  # Built-in pacing
@@ -213,6 +249,9 @@ class OutreachScheduler:
             logger.info("Auto-send is disabled; skipping daily auto-send.")
             return {"sent": 0, "failed": 0, "skipped": "disabled"}
 
+        if not await self._ensure_not_paused("daily auto-send"):
+            return {"sent": 0, "failed": 0, "skipped": "paused"}
+
         db_path = self.orchestrator.db_path
         sent_today = count_sends_today(include_dry_run=settings.DRY_RUN, db_path=db_path)
         daily_cap = (
@@ -243,8 +282,14 @@ class OutreachScheduler:
         failed_items: List[dict[str, Any]] = []
 
         for idx, cand in enumerate(candidates):
+            if is_bot_paused(db_path=db_path):
+                logger.info("Bot was paused mid-batch; halting remaining auto-sends.")
+                break
             if idx > 0 and not settings.DRY_RUN and settings.AUTO_SEND_PACING_SECONDS > 0:
                 await asyncio.sleep(settings.AUTO_SEND_PACING_SECONDS)
+            if is_bot_paused(db_path=db_path):
+                logger.info("Bot was paused during send pacing; halting remaining auto-sends.")
+                break
 
             opp_id = cand["opportunity_id"]
             try:
@@ -322,6 +367,8 @@ class OutreachScheduler:
 
     async def run_follow_up_check(self) -> None:
         """Daily scan for emails sent 5-7 days ago needing Telegram check-ins."""
+        if not await self._ensure_not_paused("follow-up check"):
+            return
         logger.info("Executing daily follow-up check...")
         try:
             pending_items = get_pending_follow_ups(min_days=5, max_days=14)
@@ -340,6 +387,8 @@ class OutreachScheduler:
         Low-frequency on purpose - this probes a few hundred URLs, so it must never sit on the
         hourly discovery path.
         """
+        if not await self._ensure_not_paused("board token expansion"):
+            return
         logger.info("Executing weekly job-board token expansion...")
         try:
             found = await expand_board_tokens()
@@ -407,6 +456,14 @@ class OutreachScheduler:
             create_database_backup,
             trigger=CronTrigger(hour=3, minute=0),
             id="backup_job",
+            replace_existing=True,
+        )
+
+        # 6. Cooldown Timer Expiry Watcher (Every 1 minute)
+        self.scheduler.add_job(
+            self.check_pause_expiry,
+            trigger=IntervalTrigger(minutes=1),
+            id="pause_expiry_check_job",
             replace_existing=True,
         )
 

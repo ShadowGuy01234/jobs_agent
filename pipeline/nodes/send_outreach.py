@@ -8,7 +8,13 @@ import smtplib
 from typing import Optional
 
 from config import settings
-from db.database import count_live_sends_today, log_audit, record_sent_email, update_opportunity_status
+from db.database import (
+    count_live_sends_today,
+    is_bot_paused,
+    log_audit,
+    record_sent_email,
+    update_opportunity_status,
+)
 from pipeline.state import OpportunityPipelineState
 from profile.parser import find_resume_pdf
 
@@ -69,6 +75,11 @@ def send_email_via_smtp(
 async def execute_outreach_send(state: OpportunityPipelineState) -> OpportunityPipelineState:
     """Execute outreach sending (or dry-run simulation) and record sent history."""
     db_path = Path(state.db_path) if state.db_path else None
+    if is_bot_paused(db_path=db_path):
+        state.error_message = "Bot is currently paused. Resume via Telegram (/resume) before sending emails."
+        logger.warning(f"Blocked outreach send for opp #{state.opportunity_id}: bot is paused.")
+        return state
+
     recipient = state.manually_provided_email or state.contact_email
     if not recipient or recipient == "missing":
         state.error_message = "Cannot send email: No recipient email address available."

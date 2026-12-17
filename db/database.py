@@ -368,6 +368,215 @@ def apply_persisted_settings(db_path: Optional[Path] = None) -> None:
             pass
 
 
+_PAUSE_SETTING_KEYS = (
+    "bot_paused",
+    "bot_pause_until",
+    "bot_paused_at",
+    "bot_pause_reason",
+)
+
+
+def format_duration_human(seconds: int) -> str:
+    """Format a duration in seconds into a concise human-readable string (e.g. '2h 30m')."""
+    total = max(0, int(seconds))
+    if total == 0:
+        return "0s"
+    parts: List[str] = []
+    days, rem = divmod(total, 86400)
+    hours, rem = divmod(rem, 3600)
+    minutes, secs = divmod(rem, 60)
+    if days:
+        parts.append(f"{days}d")
+    if hours:
+        parts.append(f"{hours}h")
+    if minutes:
+        parts.append(f"{minutes}m")
+    if secs and not days and not hours:
+        parts.append(f"{secs}s")
+    return " ".join(parts[:2])
+
+
+def _upsert_app_settings(conn: sqlite3.Connection, pairs: Dict[str, str]) -> None:
+    """Persist multiple app_settings keys inside an existing transaction."""
+    cursor = conn.cursor()
+    for key, value in pairs.items():
+        cursor.execute(
+            """
+            INSERT INTO app_settings (key, value, updated_at)
+            VALUES (?, ?, CURRENT_TIMESTAMP)
+            ON CONFLICT(key) DO UPDATE SET
+                value = excluded.value,
+                updated_at = CURRENT_TIMESTAMP
+            """,
+            (key, str(value)),
+        )
+
+
+def set_bot_paused(
+    paused: bool,
+    duration_seconds: Optional[int] = None,
+    pause_until: Optional[datetime] = None,
+    reason: Optional[str] = None,
+    db_path: Optional[Path] = None,
+    now: Optional[datetime] = None,
+) -> Dict[str, Any]:
+    """Pause or resume the bot in persistent SQLite app_settings.
+
+    Supports both indefinite pause (duration_seconds=None, pause_until=None) and
+    timer-based cooldowns.
+    """
+    current_now = now or datetime.now()
+    with get_db_connection(db_path) as conn:
+        if paused:
+            target_until = pause_until
+            if target_until is None and duration_seconds is not None and duration_seconds > 0:
+                target_until = current_now + timedelta(seconds=int(duration_seconds))
+
+            until_str = target_until.isoformat(timespec="seconds") if target_until else ""
+            paused_at_str = current_now.isoformat(timespec="seconds")
+            pause_reason = reason or (
+                f"Timed cooldown ({format_duration_human(int((target_until - current_now).total_seconds()))})"
+                if target_until
+                else "Stopped indefinitely via Telegram"
+            )
+            _upsert_app_settings(
+                conn,
+                {
+                    "bot_paused": "true",
+                    "bot_pause_until": until_str,
+                    "bot_paused_at": paused_at_str,
+                    "bot_pause_reason": pause_reason,
+                },
+            )
+            conn.execute(
+                "INSERT INTO audit_log (event_type, message, payload) VALUES (?, ?, ?)",
+                (
+                    "bot_paused",
+                    pause_reason,
+                    json.dumps({"pause_until": until_str or None, "paused_at": paused_at_str}),
+                ),
+            )
+        else:
+            _upsert_app_settings(
+                conn,
+                {
+                    "bot_paused": "false",
+                    "bot_pause_until": "",
+                    "bot_paused_at": "",
+                    "bot_pause_reason": "",
+                },
+            )
+            conn.execute(
+                "INSERT INTO audit_log (event_type, message, payload) VALUES (?, ?, ?)",
+                (
+                    "bot_resumed",
+                    reason or "Resumed manually",
+                    json.dumps({"resumed_at": current_now.isoformat(timespec="seconds")}),
+                ),
+            )
+        conn.commit()
+
+    return get_bot_pause_state(db_path=db_path, auto_clear_expired=False, now=current_now)
+
+
+def get_bot_pause_state(
+    db_path: Optional[Path] = None,
+    auto_clear_expired: bool = True,
+    now: Optional[datetime] = None,
+) -> Dict[str, Any]:
+    """Read current bot pause/cooldown state, automatically clearing expired timers."""
+    current_now = now or datetime.now()
+    with get_db_connection(db_path) as conn:
+        cursor = conn.cursor()
+        placeholders = ",".join("?" for _ in _PAUSE_SETTING_KEYS)
+        cursor.execute(
+            f"SELECT key, value FROM app_settings WHERE key IN ({placeholders})",
+            _PAUSE_SETTING_KEYS,
+        )
+        values = {row["key"]: row["value"] for row in cursor.fetchall()}
+
+        paused_flag = (values.get("bot_paused") or "").strip().lower() in ("1", "true", "yes", "on")
+        if not paused_flag:
+            return {
+                "paused": False,
+                "mode": "active",
+                "pause_until": None,
+                "paused_at": None,
+                "remaining_seconds": None,
+                "reason": None,
+                "auto_resumed": False,
+            }
+
+        until_raw = (values.get("bot_pause_until") or "").strip()
+        paused_at = (values.get("bot_paused_at") or "").strip() or None
+        reason = (values.get("bot_pause_reason") or "").strip() or None
+
+        until_dt: Optional[datetime] = None
+        if until_raw:
+            try:
+                until_dt = datetime.fromisoformat(until_raw)
+            except ValueError:
+                until_dt = None
+
+        if until_dt is not None:
+            remaining = int((until_dt - current_now).total_seconds())
+            if remaining <= 0:
+                if auto_clear_expired:
+                    _upsert_app_settings(
+                        conn,
+                        {
+                            "bot_paused": "false",
+                            "bot_pause_until": "",
+                            "bot_paused_at": "",
+                            "bot_pause_reason": "",
+                        },
+                    )
+                    conn.execute(
+                        "INSERT INTO audit_log (event_type, message, payload) VALUES (?, ?, ?)",
+                        (
+                            "bot_auto_resumed",
+                            "Cooldown timer expired; bot automatically resumed",
+                            json.dumps({"expired_at": until_raw}),
+                        ),
+                    )
+                    conn.commit()
+                return {
+                    "paused": False,
+                    "mode": "active",
+                    "pause_until": None,
+                    "paused_at": None,
+                    "remaining_seconds": 0,
+                    "reason": None,
+                    "auto_resumed": auto_clear_expired,
+                    "expired_at": until_raw,
+                }
+
+            return {
+                "paused": True,
+                "mode": "timed",
+                "pause_until": until_raw,
+                "paused_at": paused_at,
+                "remaining_seconds": remaining,
+                "reason": reason,
+                "auto_resumed": False,
+            }
+
+        return {
+            "paused": True,
+            "mode": "indefinite",
+            "pause_until": None,
+            "paused_at": paused_at,
+            "remaining_seconds": None,
+            "reason": reason,
+            "auto_resumed": False,
+        }
+
+
+def is_bot_paused(db_path: Optional[Path] = None, now: Optional[datetime] = None) -> bool:
+    """Return True if the bot is currently stopped/paused (clears expired cooldowns automatically)."""
+    return bool(get_bot_pause_state(db_path=db_path, auto_clear_expired=True, now=now).get("paused"))
+
+
 def update_contact_email(
     contact_id: int,
     email: str,
