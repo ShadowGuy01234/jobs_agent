@@ -53,8 +53,9 @@ class GitHubTrendingConnector(BaseDiscoveryConnector):
 
     source_name = DiscoverySource.GITHUB_TRENDING
 
-    def __init__(self, queries: Optional[List[str]] = None):
+    def __init__(self, queries: Optional[List[str]] = None, require_org: bool = True):
         self.queries = queries or DEFAULT_QUERIES
+        self.require_org = require_org
         self._query_index = 0
 
     async def fetch_opportunities(self, limit: int = 15) -> List[RawOpportunity]:
@@ -99,6 +100,8 @@ class GitHubTrendingConnector(BaseDiscoveryConnector):
                     owner = repo.get("owner") or {}
                     owner_login = (owner.get("login") or name).strip()
                     owner_type = owner.get("type", "User")
+                    if self.require_org and owner_type != "Organization":
+                        continue
                     display_name = owner_login if owner_type == "Organization" else name
                     desc = (repo.get("description") or "").strip()
                     topics = [t for t in (repo.get("topics") or []) if t][:6]

@@ -13,6 +13,10 @@ class EnrichedCompanyData(BaseModel):
     founders: List[str] = Field(default_factory=list, description="Names of founders or key executives if identified")
     is_stealth: bool = Field(default=False, description="Whether the company is in stealth mode")
     funding_summary: Optional[str] = Field(default=None, description="Recent funding amount and investors")
+    site_context: str = Field(default="", description="Extracted text from company website, blog/research, docs, and careers pages")
+    pages_read: List[str] = Field(default_factory=list, description="Website/blog/docs URLs actually fetched and read")
+    hiring_signal_verified: bool = Field(default=False, description="True if open roles, careers page, ATS board, or explicit hiring text was observed")
+    hiring_evidence: Optional[str] = Field(default=None, description="Evidence of active hiring if found")
 
 
 class FitEvaluationResult(BaseModel):

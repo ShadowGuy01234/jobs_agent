@@ -16,6 +16,7 @@ from db.database import (
     update_opportunity_status,
 )
 from pipeline.state import OpportunityPipelineState
+from pipeline.timeslots import refresh_stale_timeslots
 from profile.parser import find_resume_pdf
 
 logger = logging.getLogger(__name__)
@@ -30,6 +31,7 @@ def send_email_via_smtp(
     smtp_host: Optional[str] = None,
     smtp_port: Optional[int] = None,
     attachment_path: Optional[Path] = None,
+    attach_resume: bool = True,
 ) -> None:
     """Send a plain text email via Gmail SMTP with TLS and optional PDF attachment."""
     user = sender_email or settings.GMAIL_USER
@@ -46,21 +48,22 @@ def send_email_via_smtp(
     msg["Subject"] = subject
     msg.set_content(body)
 
-    # Attach resume PDF if available
-    pdf_target = attachment_path or find_resume_pdf()
-    if pdf_target and pdf_target.exists():
-        try:
-            with open(pdf_target, "rb") as f:
-                pdf_data = f.read()
-            msg.add_attachment(
-                pdf_data,
-                maintype="application",
-                subtype="pdf",
-                filename=pdf_target.name,
-            )
-            logger.info(f"Attached resume PDF ({len(pdf_data)} bytes) to email for {to_email}")
-        except Exception as e:
-            logger.warning(f"Failed to attach resume PDF: {e}")
+    # Only attach resume PDF for hiring-intent outreach so peer notes don't look like spam blasts
+    if attach_resume:
+        pdf_target = attachment_path or find_resume_pdf()
+        if pdf_target and pdf_target.exists():
+            try:
+                with open(pdf_target, "rb") as f:
+                    pdf_data = f.read()
+                msg.add_attachment(
+                    pdf_data,
+                    maintype="application",
+                    subtype="pdf",
+                    filename=pdf_target.name,
+                )
+                logger.info(f"Attached resume PDF ({len(pdf_data)} bytes) to email for {to_email}")
+            except Exception as e:
+                logger.warning(f"Failed to attach resume PDF: {e}")
 
     with smtplib.SMTP(host, port) as server:
         server.ehlo()
@@ -87,7 +90,9 @@ async def execute_outreach_send(state: OpportunityPipelineState) -> OpportunityP
         return state
 
     subject = state.edited_subject or state.draft_subject
-    body = state.edited_body or state.draft_body
+    raw_body = state.edited_body or state.draft_body
+    body = refresh_stale_timeslots(raw_body)
+    attach_resume = state.opportunity_type == "job_posting" or bool(state.hiring_signal_verified)
 
     if settings.DRY_RUN:
         logger.info(
@@ -116,6 +121,7 @@ async def execute_outreach_send(state: OpportunityPipelineState) -> OpportunityP
                 to_email=recipient,
                 subject=subject,
                 body=body,
+                attach_resume=attach_resume,
             )
             log_audit(
                 event_type="email_dispatched",

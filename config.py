@@ -105,8 +105,16 @@ class Settings(BaseSettings):
         "account, to keep cold-outreach volume/pacing from tripping spam/rate-limit flags",
     )
     AUTO_SEND_ENABLED: bool = Field(
+        default=False,
+        description="Automatically send top-scored outreach emails daily without manual approval (off by default; prefer Telegram approval)",
+    )
+    AUTO_SEND_REQUIRE_VERIFIED_EMAIL: bool = Field(
         default=True,
-        description="Automatically send top-scored outreach emails daily without manual approval",
+        description="Only auto-send to contacts with verified email addresses (never low_confidence guesses)",
+    )
+    AUTO_SEND_JOB_POSTINGS_ONLY: bool = Field(
+        default=True,
+        description="Only auto-send to explicit job_posting roles (never cold founder_reachout or stealth_reachout)",
     )
     AUTO_SEND_MAX_PER_DAY: int = Field(
         default=5,

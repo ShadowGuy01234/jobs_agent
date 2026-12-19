@@ -56,9 +56,10 @@ async def fetch_recent_batches(
 class YCDirectoryConnector(BaseDiscoveryConnector):
     source_name = DiscoverySource.YC_DIRECTORY
 
-    def __init__(self, batches: Optional[List[str]] = None):
+    def __init__(self, batches: Optional[List[str]] = None, require_hiring: bool = True):
         # Explicit batch slugs (e.g. ["summer-2025"]); None = auto-pick the most recent.
         self.batches = batches
+        self.require_hiring = require_hiring
 
     async def fetch_opportunities(self, limit: int = 30) -> List[RawOpportunity]:
         opportunities: List[RawOpportunity] = []
@@ -95,6 +96,8 @@ class YCDirectoryConnector(BaseDiscoveryConnector):
                     for hit in sorted(companies, key=_yc_rank, reverse=True):
                         name = (hit.get("name") or "").strip()
                         if not name or hit.get("status") == "Inactive":
+                            continue
+                        if self.require_hiring and not hit.get("isHiring"):
                             continue
 
                         website = hit.get("website") or ""

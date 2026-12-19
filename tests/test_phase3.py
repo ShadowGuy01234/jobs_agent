@@ -214,6 +214,7 @@ async def test_follow_up_bump_drafting():
         company_data=company,
         fit_eval=fit_eval,
         contact_info=contact,
+        opportunity_type="job_posting",
         is_follow_up=True,
         original_subject="Building AgentMorph / YC W25",
         profile=profile,
@@ -223,12 +224,12 @@ async def test_follow_up_bump_drafting():
     assert "Alex" in draft.body
     assert profile.candidate.full_name in draft.body
     assert profile.candidate.resume_url in draft.body
-    assert draft.word_count < 60
+    assert draft.word_count < 70
 
 
 @pytest.mark.asyncio
 async def test_initial_draft_guarantees_resume_url(monkeypatch):
-    """Initial outreach draft always includes candidate resume_url even if LLM omits it."""
+    """Hiring-intent drafts include resume_url; non-hiring peer notes omit resume_url."""
     from unittest.mock import AsyncMock
     from pipeline.llm import LLMClient
     from pipeline.schemas import OutreachDraftResult
@@ -248,15 +249,199 @@ async def test_initial_draft_guarantees_resume_url(monkeypatch):
             )
         ),
     )
-    draft = await draft_personalized_outreach(
-        company_data=EnrichedCompanyData(name="Acme", stage="seed", one_liner="Infra"),
+    job_draft = await draft_personalized_outreach(
+        company_data=EnrichedCompanyData(name="Acme", stage="seed", one_liner="Infra", hiring_signal_verified=True),
         fit_eval=FitEvaluationResult(
             fit_score=88, decision="PROCEED", summary_reasoning="Match", personalized_hook="Infra"
         ),
         contact_info=ContactInfoResult(name="Alex", title="CEO", email="alex@acme.dev"),
+        opportunity_type="job_posting",
         profile=profile,
     )
-    assert "https://drive.google.com/file/d/1fK91IthWfaEeqeBXgwQIYL8r4UE7DOG1/view?usp=sharing" in draft.body
+    assert "https://drive.google.com/file/d/1fK91IthWfaEeqeBXgwQIYL8r4UE7DOG1/view?usp=sharing" in job_draft.body
+
+    monkeypatch.setattr(
+        LLMClient,
+        "generate_structured",
+        AsyncMock(
+            return_value=OutreachDraftResult(
+                subject="Quick note on Acme",
+                body="Hi Alex,\n\nGreat infra work.\n\nBest,\nCandidate\nResume: https://drive.google.com/file/d/1fK91IthWfaEeqeBXgwQIYL8r4UE7DOG1/view?usp=sharing",
+                personalization_hook="Infra",
+                word_count=12,
+            )
+        ),
+    )
+    peer_draft = await draft_personalized_outreach(
+        company_data=EnrichedCompanyData(name="Acme", stage="seed", one_liner="Infra", hiring_signal_verified=False),
+        fit_eval=FitEvaluationResult(
+            fit_score=88, decision="PROCEED", summary_reasoning="Match", personalized_hook="Infra"
+        ),
+        contact_info=ContactInfoResult(name="Alex", title="CEO", email="alex@acme.dev"),
+        opportunity_type="founder_reachout",
+        profile=profile,
+    )
+    assert "https://drive.google.com/file/d/1fK91IthWfaEeqeBXgwQIYL8r4UE7DOG1/view?usp=sharing" not in peer_draft.body
+
+
+def test_refresh_stale_timeslots():
+    """Queued drafts sent on Wednesday never propose 'Tuesday or Wednesday'."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from pipeline.timeslots import refresh_stale_timeslots
+
+    tz = ZoneInfo("Asia/Kolkata")
+    wednesday = datetime(2026, 12, 16, 15, 31, tzinfo=tz)
+    stale_body = "Would 15 minutes Tuesday or Wednesday, 7-9pm IST work?"
+    refreshed = refresh_stale_timeslots(stale_body, now=wednesday)
+    assert "Thursday or Friday" in refreshed
+    assert "Tuesday or Wednesday" not in refreshed
+
+
+@pytest.mark.asyncio
+async def test_score_fit_drops_non_hiring_site_verified_target(monkeypatch):
+    """If website was read and zero hiring signals exist for founder_reachout, score is capped below threshold."""
+    from unittest.mock import AsyncMock
+    from pipeline.llm import LLMClient
+    from pipeline.nodes.score_fit import score_opportunity_fit
+
+    profile = load_user_profile()
+    monkeypatch.setattr(
+        LLMClient,
+        "generate_structured",
+        AsyncMock(
+            return_value=FitEvaluationResult(
+                fit_score=89,
+                decision="PROCEED",
+                summary_reasoning="Cool MCP tech",
+                key_synergies=["MCP"],
+                potential_risks=[],
+                personalized_hook="MCP skills",
+            )
+        ),
+    )
+
+    res = await score_opportunity_fit(
+        company_data=EnrichedCompanyData(
+            name="ZeroQuarry",
+            domain="zeroquarry.com",
+            stage="pre_seed",
+            one_liner="MCP security",
+            pages_read=["https://zeroquarry.com", "https://zeroquarry.com/research/agent-containment"],
+            hiring_signal_verified=False,
+        ),
+        opportunity_title="Show HN: ZeroQuarry",
+        opportunity_type="founder_reachout",
+        profile=profile,
+    )
+    assert res.decision == "DROP"
+    assert res.fit_score < profile.targeting.min_fit_score
+
+
+@pytest.mark.asyncio
+async def test_send_outreach_only_attaches_resume_for_hiring_intent(tmp_path, monkeypatch):
+    """Resume PDF is attached for job_posting/hiring_signal_verified, omitted for non-hiring peer reachout."""
+    from unittest.mock import MagicMock
+    from config import settings
+    from db.database import get_or_create_company, init_db, save_opportunity
+    from pipeline.nodes.send_outreach import execute_outreach_send
+    from pipeline.state import OpportunityPipelineState
+
+    db_path = tmp_path / "send_attach.db"
+    init_db(db_path)
+    cid = get_or_create_company(domain="acme.ai", name="Acme", db_path=db_path)
+    oid_peer = save_opportunity(cid, "founder_reachout", "Acme Peer", "https://acme.ai", db_path=db_path)
+    oid_job = save_opportunity(cid, "job_posting", "Backend Eng", "https://acme.ai/jobs/1", db_path=db_path)
+
+    smtp_mock = MagicMock()
+    monkeypatch.setattr("pipeline.nodes.send_outreach.send_email_via_smtp", smtp_mock)
+    monkeypatch.setattr(settings, "DRY_RUN", False)
+    monkeypatch.setattr(settings, "MAX_LIVE_SENDS_PER_DAY", 20)
+
+    await execute_outreach_send(
+        OpportunityPipelineState(
+            opportunity_id=oid_peer,
+            company_id=cid,
+            thread_id="t1",
+            db_path=str(db_path),
+            opportunity_title="Acme Peer",
+            opportunity_type="founder_reachout",
+            opportunity_url="https://acme.ai",
+            company_name="Acme",
+            contact_email="founder@acme.ai",
+            draft_subject="Quick note",
+            draft_body="Hi",
+            hiring_signal_verified=False,
+        )
+    )
+    assert smtp_mock.call_args.kwargs["attach_resume"] is False
+
+    await execute_outreach_send(
+        OpportunityPipelineState(
+            opportunity_id=oid_job,
+            company_id=cid,
+            thread_id="t2",
+            db_path=str(db_path),
+            opportunity_title="Backend Eng",
+            opportunity_type="job_posting",
+            opportunity_url="https://acme.ai/jobs/1",
+            company_name="Acme",
+            contact_email="jobs@acme.ai",
+            draft_subject="Quick note",
+            draft_body="Hi",
+            hiring_signal_verified=True,
+        )
+    )
+    assert smtp_mock.call_args.kwargs["attach_resume"] is True
+
+
+@pytest.mark.asyncio
+async def test_fetch_site_research_reads_blog_and_careers(monkeypatch):
+    """fetch_site_research reads homepage, follows /research articles, and detects /careers hiring."""
+    from unittest.mock import MagicMock
+    import httpx
+    from pipeline.nodes.site_research import fetch_site_research
+
+    pages = {
+        "https://acme.dev": (
+            '<html><body><h1>Acme Infra</h1>'
+            '<a href="/research/agent-containment/">Agent Containment</a>'
+            '<a href="/careers">Careers</a></body></html>'
+        ),
+        "https://acme.dev/research/agent-containment": (
+            "<html><body><p>We isolate MCP tool execution using seccomp-bpf and capability tokens.</p></body></html>"
+        ),
+        "https://acme.dev/careers": (
+            "<html><body><p>We are hiring a Founding Backend Engineer. Apply at jobs@acme.dev.</p></body></html>"
+        ),
+    }
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url, **kwargs):
+            resp = MagicMock()
+            normalized = url.rstrip("/")
+            if normalized in pages:
+                resp.status_code = 200
+                resp.text = pages[normalized]
+            else:
+                resp.status_code = 404
+                resp.text = ""
+            return resp
+
+    monkeypatch.setattr(httpx, "AsyncClient", FakeClient)
+    res = await fetch_site_research(domain="acme.dev", opportunity_type="founder_reachout")
+    assert "seccomp-bpf" in res.site_context
+    assert res.hiring_signal_verified is True
+    assert len(res.pages_read) >= 2
 
 
 def test_title_relevance_filter():

@@ -6,6 +6,7 @@ from typing import Optional
 
 from discovery.models import RawOpportunity
 from pipeline.llm import LLMClient
+from pipeline.nodes.site_research import fetch_site_research
 from pipeline.schemas import EnrichedCompanyData
 
 logger = logging.getLogger(__name__)
@@ -29,9 +30,21 @@ def clean_raw_company_name(name: str) -> str:
 async def extract_and_enrich(
     opportunity: RawOpportunity, llm_client: Optional[LLMClient] = None
 ) -> EnrichedCompanyData:
-    """Use fast LLM to extract structured company information and tech stack from raw content."""
+    """Fetch real site/blog/careers pages and extract structured company details."""
     client = llm_client or LLMClient()
     cleaned_initial_name = clean_raw_company_name(opportunity.company.name or opportunity.title)
+
+    site_info = await fetch_site_research(
+        domain=opportunity.company.domain,
+        opportunity_url=opportunity.url,
+        opportunity_type=opportunity.type.value,
+        raw_content=opportunity.raw_content,
+    )
+    site_block = (
+        f"\nACTUAL WEBSITE, BLOG & CAREERS PAGES READ ({len(site_info.pages_read)} pages):\n{site_info.site_context}\n"
+        if site_info.site_context
+        else ""
+    )
 
     prompt = f"""
 Analyze the following startup/job opportunity and extract structured company details.
@@ -42,11 +55,11 @@ URL: {opportunity.url}
 RAW COMPANY NAME: {opportunity.company.name} (Suggested clean name: {cleaned_initial_name})
 RAW CONTENT / DESCRIPTION:
 {opportunity.raw_content or opportunity.title}
-
+{site_block}
 Instructions:
 1. Extract the CLEAN, official startup name (e.g. 'NeoGeo' or 'Rezolv', do NOT include words like 'Geospatial startup' or 'raises funding').
 2. Identify the root domain/website (e.g. 'neogeoinfo.com', 'rezolv.in') if mentioned in the text.
-3. Identify what the company actually builds (concise 1-sentence one-liner).
+3. Identify what the company actually builds (concise 1-sentence one-liner) grounded in the website/blog/description above.
 4. Extract the technical stack, programming languages, and infrastructure tools mentioned.
 5. Infer the company stage (pre_seed, seed, series_a, series_b, series_c, growth, unknown).
 6. Extract founder names or key executives (Founders, CEO, CTO, Head of Growth) if mentioned.
@@ -59,6 +72,10 @@ Instructions:
         use_smart=False,
     )
 
-    # Ensure clean name
+    # Ensure clean name and attach deterministic site research & hiring verification
     enriched.name = clean_raw_company_name(enriched.name)
+    enriched.site_context = site_info.site_context
+    enriched.pages_read = site_info.pages_read
+    enriched.hiring_signal_verified = site_info.hiring_signal_verified
+    enriched.hiring_evidence = site_info.hiring_evidence
     return enriched

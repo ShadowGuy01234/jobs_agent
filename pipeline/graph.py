@@ -59,6 +59,10 @@ async def node_enrich(state: OpportunityPipelineState) -> Dict[str, Any]:
         "enriched_tech_stack": enriched.tech_stack,
         "is_stealth": enriched.is_stealth,
         "funding_summary": enriched.funding_summary,
+        "site_context": enriched.site_context,
+        "pages_read": enriched.pages_read,
+        "hiring_signal_verified": enriched.hiring_signal_verified,
+        "hiring_evidence": enriched.hiring_evidence,
     }
 
 
@@ -73,6 +77,10 @@ async def node_score(state: OpportunityPipelineState) -> Dict[str, Any]:
         tech_stack=state.enriched_tech_stack,
         is_stealth=state.is_stealth,
         funding_summary=state.funding_summary,
+        site_context=state.site_context,
+        pages_read=state.pages_read,
+        hiring_signal_verified=state.hiring_signal_verified,
+        hiring_evidence=state.hiring_evidence,
     )
 
     eval_res: FitEvaluationResult = await score_opportunity_fit(
@@ -215,6 +223,10 @@ async def node_draft(state: OpportunityPipelineState) -> Dict[str, Any]:
         tech_stack=state.enriched_tech_stack,
         is_stealth=state.is_stealth,
         funding_summary=state.funding_summary,
+        site_context=state.site_context,
+        pages_read=state.pages_read,
+        hiring_signal_verified=state.hiring_signal_verified,
+        hiring_evidence=state.hiring_evidence,
     )
     fit_eval = FitEvaluationResult(
         fit_score=state.fit_score,
@@ -278,6 +290,9 @@ async def node_human_gate(state: OpportunityPipelineState) -> Dict[str, Any]:
         "linkedin_url": state.linkedin_url,
         "draft_subject": state.draft_subject,
         "draft_body": state.draft_body,
+        "hiring_signal_verified": state.hiring_signal_verified,
+        "hiring_evidence": state.hiring_evidence,
+        "pages_read": state.pages_read,
     }
 
     # Pause execution durably until resumed with Command(resume=...)

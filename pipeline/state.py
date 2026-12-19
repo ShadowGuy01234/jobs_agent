@@ -27,6 +27,10 @@ class OpportunityPipelineState(BaseModel):
     enriched_tech_stack: List[str] = Field(default_factory=list)
     is_stealth: bool = False
     funding_summary: Optional[str] = None
+    site_context: str = ""
+    pages_read: List[str] = Field(default_factory=list)
+    hiring_signal_verified: bool = False
+    hiring_evidence: Optional[str] = None
 
     # Evaluation results
     fit_score: int = 0

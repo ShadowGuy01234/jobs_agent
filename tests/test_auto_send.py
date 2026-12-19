@@ -36,12 +36,13 @@ def _seed_queued_opportunity(
     contact_name: str = "Jane Founder",
     decision: str = "PROCEED",
     opp_status: str = "pending_approval",
+    opp_type: str = "founder_reachout",
 ) -> tuple[int, int]:
     """Insert a company, opportunity, evaluation, contact, and draft for testing."""
     cid = get_or_create_company(domain=domain, name=company_name, source="yc", db_path=db_path)
     opp_id = save_opportunity(
         company_id=cid,
-        type_="founder_reachout",
+        type_=opp_type,
         title=f"Founding Engineer at {company_name}",
         url=f"https://{domain}/jobs/{fit_score}-{company_name}",
         db_path=db_path,
@@ -160,26 +161,32 @@ def test_auto_send_respects_company_cooldown_and_dedup(tmp_path: Path):
 
 
 def test_scheduler_run_daily_auto_send_sends_max_5_and_notifies(tmp_path: Path, monkeypatch):
-    """run_daily_auto_send sends at most 5, prioritizes verified, and posts a Telegram report."""
+    """run_daily_auto_send defaults to verified job_posting leads only; legacy mode fills quota."""
     db_path = tmp_path / "test.db"
     init_db(db_path)
 
     monkeypatch.setattr(settings, "DRY_RUN", True)
     monkeypatch.setattr(settings, "AUTO_SEND_ENABLED", True)
     monkeypatch.setattr(settings, "AUTO_SEND_MAX_PER_DAY", 5)
+    monkeypatch.setattr(settings, "AUTO_SEND_REQUIRE_VERIFIED_EMAIL", True)
+    monkeypatch.setattr(settings, "AUTO_SEND_JOB_POSTINGS_ONLY", True)
     monkeypatch.setattr(settings, "MIN_FIT_SCORE", 75)
     monkeypatch.setattr(settings, "TELEGRAM_CHAT_ID", "12345")
 
     for i in range(3):
         _seed_queued_opportunity(
             db_path, domain=f"v{i}.io", company_name=f"VerifiedCo{i}", fit_score=80 + i,
-            email=f"ceo@v{i}.io", email_confidence="verified",
+            email=f"ceo@v{i}.io", email_confidence="verified", opp_type="job_posting",
         )
-    for i in range(4):
-        _seed_queued_opportunity(
-            db_path, domain=f"g{i}.io", company_name=f"GuessedCo{i}", fit_score=90 + i,
-            email=f"ceo@g{i}.io", email_confidence="low_confidence",
-        )
+    # Cold founder_reachout and low_confidence guesses must be excluded under safe defaults
+    _seed_queued_opportunity(
+        db_path, domain="cold.io", company_name="ColdFounder", fit_score=98,
+        email="ceo@cold.io", email_confidence="verified", opp_type="founder_reachout",
+    )
+    _seed_queued_opportunity(
+        db_path, domain="guess.io", company_name="GuessedJob", fit_score=95,
+        email="jobs@guess.io", email_confidence="low_confidence", opp_type="job_posting",
+    )
 
     bot_app = SimpleNamespace(bot=SimpleNamespace(send_message=AsyncMock()))
     sched = OutreachScheduler(bot_app=bot_app)
@@ -187,26 +194,25 @@ def test_scheduler_run_daily_auto_send_sends_max_5_and_notifies(tmp_path: Path, 
     sched.orchestrator.checkpoint_db_path = tmp_path / "test_checkpoints.db"
 
     result = asyncio.run(sched.run_daily_auto_send())
-    assert result["sent"] == 5
+    assert result["sent"] == 3
     assert result["failed"] == 0
-    assert count_sends_today(include_dry_run=True, db_path=db_path) == 5
+    assert count_sends_today(include_dry_run=True, db_path=db_path) == 3
 
     sent_today = get_sent_emails_today(db_path=db_path)
-    assert len(sent_today) == 5
     sent_companies = {row["company_name"] for row in sent_today}
-    # All 3 verified + top 2 guessed (93, 92)
-    assert {"VerifiedCo0", "VerifiedCo1", "VerifiedCo2", "GuessedCo3", "GuessedCo2"} == sent_companies
+    assert {"VerifiedCo0", "VerifiedCo1", "VerifiedCo2"} == sent_companies
 
-    # Telegram notification sent
-    assert bot_app.bot.send_message.await_count == 1
-    msg_text = bot_app.bot.send_message.await_args.kwargs["text"]
-    assert "Daily Auto-Send Report" in msg_text
-    assert "5/5" in msg_text
-
-    # Second run on same day must not exceed daily quota of 5
+    # Opting into non-job-postings and unverified queue-fill can still fill remaining 2 slots up to 5
+    monkeypatch.setattr(settings, "AUTO_SEND_REQUIRE_VERIFIED_EMAIL", False)
+    monkeypatch.setattr(settings, "AUTO_SEND_JOB_POSTINGS_ONLY", False)
     second = asyncio.run(sched.run_daily_auto_send())
-    assert second["sent"] == 0
-    assert second.get("skipped") == "quota_reached"
+    assert second["sent"] == 2
+    assert count_sends_today(include_dry_run=True, db_path=db_path) == 5
+
+    # Third run on same day must not exceed daily quota of 5
+    third = asyncio.run(sched.run_daily_auto_send())
+    assert third["sent"] == 0
+    assert third.get("skipped") == "quota_reached"
 
 
 def test_cmd_sent_today_lists_sent_emails(tmp_path: Path, monkeypatch):

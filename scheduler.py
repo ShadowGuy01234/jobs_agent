@@ -39,23 +39,20 @@ from pipeline.state import OpportunityPipelineState
 
 logger = logging.getLogger(__name__)
 
-# Complete list of discovery connectors to rotate through (Hunter Discover is primary;
-# sec_edgar remains available manually via /discover sec_edgar so low-signal Form Ds do not clog backlog)
+# Hourly rotation prioritizes active-hiring & verified startup sources. Low-signal or
+# unverified launch/news feeds (producthunt, india, vc_stealth, tavily_stealth, sec_edgar)
+# remain available manually via /discover <source> so they do not flood cold outreach.
 ROTATING_SOURCES: List[str] = [
-    "hunter_discover",
-    "yc",
     "hn_hiring",
-    "telegram_channels",
     "ashby",
-    "github_trending",
-    "remote_boards",
+    "yc",
     "greenhouse",
-    "hackernews",
-    "india",
-    "producthunt",
-    "tavily_stealth",
     "lever",
-    "vc_stealth",
+    "remote_boards",
+    "telegram_channels",
+    "hunter_discover",
+    "hackernews",
+    "github_trending",
     "watchlist",
 ]
 
@@ -182,22 +179,36 @@ class OutreachScheduler:
                 except Exception as e:
                     logger.error(f"Error processing opp #{opp_id} during hourly sweep: {e}", exc_info=True)
 
-            # 4. In manual mode, send cards best-first respecting daily alert ceiling.
-            #    In auto-send mode, keep them queued for the daily auto-send batch.
-            if settings.AUTO_SEND_ENABLED:
-                for fit_score, payload in sorted(passing, key=lambda p: p[0], reverse=True):
+            # 4. Route passing matches:
+            #    - In auto-send mode, queue only leads eligible under current auto-send guards;
+            #      everything else (e.g. founder_reachout or unverified email) still gets a
+            #      Telegram approval card so human review is required before sending.
+            manual_review: List[tuple] = []
+            for fit_score, payload in sorted(passing, key=lambda p: p[0], reverse=True):
+                opp_type = payload.get("opportunity_type")
+                email_conf = payload.get("email_confidence")
+                auto_eligible = (
+                    settings.AUTO_SEND_ENABLED
+                    and (not settings.AUTO_SEND_JOB_POSTINGS_ONLY or opp_type == "job_posting")
+                    and (not settings.AUTO_SEND_REQUIRE_VERIFIED_EMAIL or email_conf == "verified")
+                    and bool(payload.get("contact_email"))
+                )
+                if auto_eligible:
                     company_name = payload.get("company_name", "Opportunity")
                     high_fit_companies.append(f"<b>{html.escape(company_name)}</b> ({fit_score}/100)")
                     alerts_sent += 1
-            else:
+                else:
+                    manual_review.append((fit_score, payload))
+
+            if manual_review:
                 remaining = max(0, settings.MAX_ALERTS_PER_DAY - count_alert_cards_today())
-                if passing and not remaining:
+                if not remaining:
                     logger.info(
                         f"Daily alert cap reached ({settings.MAX_ALERTS_PER_DAY}); "
-                        f"holding {len(passing)} high-fit card(s) until tomorrow."
+                        f"holding {len(manual_review)} high-fit card(s) until tomorrow."
                     )
 
-                for fit_score, payload in sorted(passing, key=lambda p: p[0], reverse=True)[:remaining]:
+                for fit_score, payload in manual_review[:remaining]:
                     company_name = payload.get("company_name", "Opportunity")
                     high_fit_companies.append(f"<b>{html.escape(company_name)}</b> ({fit_score}/100)")
                     alerts_sent += 1
@@ -267,6 +278,8 @@ class OutreachScheduler:
         candidates = get_auto_send_candidates(
             limit=remaining,
             min_score=settings.MIN_FIT_SCORE,
+            verified_only=settings.AUTO_SEND_REQUIRE_VERIFIED_EMAIL,
+            job_postings_only=settings.AUTO_SEND_JOB_POSTINGS_ONLY,
             db_path=db_path,
         )
         if not candidates:

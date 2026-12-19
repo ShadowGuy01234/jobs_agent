@@ -311,3 +311,134 @@ async def test_remote_boards_isolates_failing_feed(monkeypatch):
     opps = await connector.fetch_opportunities(limit=10)
     assert len(opps) == 1
     assert opps[0].company.name == "AcmeAI"
+
+
+@pytest.mark.asyncio
+async def test_hackernews_filters_low_traction_non_hiring_show_hn(monkeypatch):
+    """Show HN posts with low traction, launch-day freshness, or no hiring signal are dropped."""
+    from datetime import datetime, timezone
+    from unittest.mock import MagicMock
+    import httpx
+    from discovery.company_launch.hackernews import HackerNewsConnector
+
+    now_ts = datetime.now(timezone.utc).timestamp()
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url, **kwargs):
+            resp = MagicMock()
+            resp.status_code = 200
+            resp.json.return_value = {
+                "hits": [
+                    {
+                        # 3-upvote, 0-comment, fresh Show HN with no hiring signal -> MUST drop
+                        "objectID": "101",
+                        "title": "Show HN: ZeroQuarry - Secure MCP skills",
+                        "url": "https://zeroquarry.com",
+                        "author": "shane",
+                        "points": 3,
+                        "num_comments": 0,
+                        "created_at_i": now_ts - 3600,
+                        "story_text": "Built an MCP skill server.",
+                    },
+                    {
+                        # High-traction Show HN, 7 days old, explicitly hiring -> MUST keep
+                        "objectID": "102",
+                        "title": "Show HN: AgentRuntime - Distributed sandboxes",
+                        "url": "https://agentruntime.dev",
+                        "author": "founder",
+                        "points": 85,
+                        "num_comments": 19,
+                        "created_at_i": now_ts - (7 * 86400),
+                        "story_text": "We're hiring a founding backend engineer: https://agentruntime.dev/careers",
+                    },
+                ]
+            }
+            return resp
+
+    monkeypatch.setattr(httpx, "AsyncClient", FakeClient)
+    connector = HackerNewsConnector(queries=["Show HN"])
+    opps = await connector.fetch_opportunities(limit=10)
+    assert len(opps) == 1
+    assert opps[0].external_id == "102"
+    assert opps[0].metadata["hiring_signal"] is True
+
+
+@pytest.mark.asyncio
+async def test_yc_directory_requires_is_hiring(monkeypatch):
+    """YCDirectoryConnector skips non-hiring YC companies when require_hiring=True."""
+    from unittest.mock import MagicMock
+    import httpx
+    from discovery.company_launch.yc_directory import YCDirectoryConnector
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url, **kwargs):
+            resp = MagicMock()
+            resp.status_code = 200
+            resp.json.return_value = [
+                {"id": 1, "name": "NotHiringCo", "website": "https://nothiring.ai", "isHiring": False, "one_liner": "AI tool"},
+                {"id": 2, "name": "HiringCo", "website": "https://hiring.ai", "isHiring": True, "one_liner": "AI agents"},
+            ]
+            return resp
+
+    monkeypatch.setattr(httpx, "AsyncClient", FakeClient)
+    connector = YCDirectoryConnector(batches=["winter-2026"])
+    opps = await connector.fetch_opportunities(limit=10)
+    assert len(opps) == 1
+    assert opps[0].company.name == "HiringCo"
+
+
+@pytest.mark.asyncio
+async def test_hunter_discover_skips_companies_without_hiring_signal(monkeypatch):
+    """HunterDiscoverConnector drops companies with no careers link or ATS board."""
+    from unittest.mock import MagicMock
+    import httpx
+    from discovery.company_launch.hunter_discover import HunterDiscoverConnector
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def post(self, url, **kwargs):
+            resp = MagicMock()
+            resp.status_code = 200
+            resp.json.return_value = {
+                "data": [
+                    {"domain": "nocareers.io", "organization": "NoCareers", "emails_count": {"personal": 5, "total": 5}}
+                ]
+            }
+            return resp
+
+        async def get(self, url, **kwargs):
+            resp = MagicMock()
+            resp.status_code = 200
+            resp.text = "<html><head><title>NoCareers</title></head><body><p>Just a landing page</p></body></html>"
+            return resp
+
+    monkeypatch.setattr(httpx, "AsyncClient", FakeClient)
+    connector = HunterDiscoverConnector(api_key="test-hunter-key")
+    opps = await connector.fetch_opportunities(limit=5)
+    assert opps == []

@@ -9,10 +9,14 @@ Stdlib only (datetime + zoneinfo); no new dependency.
 """
 
 from datetime import datetime, timedelta
+import re
 from typing import List, Optional
 from zoneinfo import ZoneInfo
 
 DEFAULT_TZ = "Asia/Kolkata"
+_WEEKDAY_PAIR_RE = re.compile(
+    r"\b(Monday|Tuesday|Wednesday|Thursday|Friday)\s+or\s+(Monday|Tuesday|Wednesday|Thursday|Friday)\b"
+)
 
 
 def _now_in(tz: str) -> datetime:
@@ -46,6 +50,26 @@ def today_context(now: Optional[datetime] = None, tz: str = DEFAULT_TZ) -> str:
     """One-line 'today' description for prompt injection."""
     current = now or _now_in(tz)
     return current.strftime("%A, %d %B %Y")
+
+
+def refresh_stale_timeslots(
+    body: str, now: Optional[datetime] = None, tz: str = DEFAULT_TZ
+) -> str:
+    """Replace any stale/past 'DayA or DayB' weekday pair in a queued draft with fresh future weekdays."""
+    if not body:
+        return body
+    fresh = next_business_days(now=now, tz=tz, count=2)
+    fresh_phrase = " or ".join(fresh)
+    current = now or _now_in(tz)
+    today_name = current.strftime("%A")
+
+    def _replace(match: re.Match) -> str:
+        d1, d2 = match.group(1), match.group(2)
+        if d1 == today_name or d2 == today_name or [d1, d2] != fresh:
+            return fresh_phrase
+        return match.group(0)
+
+    return _WEEKDAY_PAIR_RE.sub(_replace, body)
 
 
 def is_poor_send_window(now: Optional[datetime] = None, tz: str = DEFAULT_TZ) -> Optional[str]:

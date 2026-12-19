@@ -50,6 +50,16 @@ def render_opportunity_card(payload: Dict[str, Any]) -> tuple[str, InlineKeyboar
 
     linkedin_str = f"<a href='{linkedin}'>LinkedIn Profile</a>" if linkedin else "<i>Not found</i>"
     website_str = f"<a href='https://{domain}'>{domain}</a>" if domain else "<i>N/A</i>"
+    pages_read = payload.get("pages_read") or []
+    hiring_verified = payload.get("hiring_signal_verified")
+    hiring_evidence = payload.get("hiring_evidence")
+    if opp_type == "job_posting" or hiring_verified:
+        hiring_str = html.escape(str(hiring_evidence or "Active role / careers verified"))
+    elif pages_read:
+        hiring_str = "⚠️ No open roles / careers page found on site"
+    else:
+        hiring_str = "Unverified (no site pages read)"
+    research_line = f"🔎 <b>Hiring/Research:</b> {hiring_str} ({len(pages_read)} page(s) read)\n"
 
     text = (
         f"<b>━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</b>\n"
@@ -57,6 +67,7 @@ def render_opportunity_card(payload: Dict[str, Any]) -> tuple[str, InlineKeyboar
         f"<b>━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</b>\n\n"
         f"🏢 <b>Company:</b> {company} ({website_str})\n"
         f"🚀 <b>Milestone/Stage:</b> {milestone}\n"
+        f"{research_line}"
         f"👥 <b>Target:</b> {contact_name} ({contact_title})\n"
         f"🔗 <b>LinkedIn:</b> {linkedin_str}\n"
         f"📧 <b>Email:</b> {email_str}\n\n"

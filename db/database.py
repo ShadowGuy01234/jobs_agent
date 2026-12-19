@@ -854,12 +854,16 @@ def get_auto_send_candidates(
     limit: int = 5,
     cooldown_days: int = 90,
     min_score: Optional[int] = None,
+    verified_only: bool = False,
+    job_postings_only: bool = False,
     db_path: Optional[Path] = None,
 ) -> List[Dict[str, Any]]:
     """Select queued opportunities eligible for autonomous daily sending.
 
     Prioritizes verified email addresses first, then fills any remaining slots up to `limit`
     from other queued candidates that have a valid email address, ordered by highest fit_score.
+    When `verified_only` or `job_postings_only` is True, excludes unverified guesses and/or
+    non-job-posting founder/stealth cold emails.
     Enforces company cooldown, email deduplication, and at most one send per company.
     """
     if limit <= 0:
@@ -869,6 +873,8 @@ def get_auto_send_candidates(
     with get_db_connection(db_path) as conn:
         cursor = conn.cursor()
         min_score_clause = "AND e.fit_score >= ?" if min_score is not None else ""
+        verified_clause = "AND ct.email_confidence = 'verified'" if verified_only else ""
+        job_only_clause = "AND o.type = 'job_posting'" if job_postings_only else ""
         params: List[Any] = []
         if min_score is not None:
             params.append(min_score)
@@ -902,6 +908,8 @@ def get_auto_send_candidates(
                   SELECT id FROM outreach_drafts WHERE opportunity_id = o.id ORDER BY id DESC LIMIT 1
               )
               {min_score_clause}
+              {verified_clause}
+              {job_only_clause}
               AND ct.email IS NOT NULL
               AND TRIM(ct.email) != ''
               AND ct.email != 'missing'

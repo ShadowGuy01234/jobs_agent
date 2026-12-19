@@ -88,11 +88,13 @@ class HunterDiscoverConnector(BaseDiscoveryConnector):
         presets: Optional[List[Dict[str, Any]]] = None,
         industries: Optional[List[str]] = None,
         use_persisted_cursor: bool = True,
+        require_hiring_signal: bool = True,
     ):
         self.api_key = api_key if api_key is not None else settings.HUNTER_API_KEY
         self.presets = presets or DEFAULT_PRESETS
         self.industries = industries or DEFAULT_INDUSTRIES
         self.use_persisted_cursor = use_persisted_cursor and api_key is None
+        self.require_hiring_signal = require_hiring_signal
         self._batch_index = 0
 
     def _next_preset(self) -> Dict[str, Any]:
@@ -179,7 +181,7 @@ class HunterDiscoverConnector(BaseDiscoveryConnector):
                         for r in rows
                         if r.get("domain") and r["domain"].lower().strip() not in known_domains
                     ]
-                candidates = candidates[:limit]
+                candidates = candidates[: min(len(candidates), max(limit * 2, limit))]
                 if not candidates:
                     return []
 
@@ -196,6 +198,12 @@ class HunterDiscoverConnector(BaseDiscoveryConnector):
                 for item, (site_summary, careers_href, ats_hits) in zip(candidates, summaries):
                     for prov, slugs in ats_hits.items():
                         discovered_ats.setdefault(prov, []).extend(slugs)
+
+                    if self.require_hiring_signal and not careers_href and not ats_hits:
+                        logger.debug(
+                            f"Skipping Hunter Discover company {item.get('domain')} — no careers link or ATS board detected."
+                        )
+                        continue
 
                     domain = item["domain"].lower().strip()
                     org_name = (item.get("organization") or domain).strip()

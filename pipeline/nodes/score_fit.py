@@ -143,6 +143,16 @@ async def score_opportunity_fit(
     targeting = user_profile.targeting
 
     effective_min_score = settings.MIN_FIT_SCORE if profile is None else targeting.min_fit_score
+    site_section = (
+        f"\nFetched Website / Blog / Careers Context ({len(company_data.pages_read)} pages read):\n{company_data.site_context[:2500]}"
+        if company_data.site_context
+        else ""
+    )
+    hiring_line = (
+        f"Verified ({company_data.hiring_evidence})"
+        if company_data.hiring_signal_verified
+        else "NOT verified (no open roles, careers page, or ATS board found)"
+    )
 
     prompt = f"""
 You are an elite technical career advisor and talent partner. Evaluate whether this opportunity is a high-conviction match for the candidate.
@@ -168,21 +178,23 @@ Company: {company_data.name} (Domain: {company_data.domain or 'N/A'}, Stage: {co
 What they build: {company_data.one_liner}
 Tech Stack: {', '.join(company_data.tech_stack) if company_data.tech_stack else 'Not specified'}
 Funding / Milestone: {company_data.funding_summary or 'Early Stage'}
+Hiring Signal: {hiring_line}
 Location: {opportunity_location}
 Raw Description / Job Details:
 {raw_content or opportunity_title}
+{site_section}
 
 =========================================
 ⚖️ SCORING RUBRIC (0–100 SCALE)
 =========================================
 1. Domain & Mission Fit (30 pts): Does the company build in candidate's target sectors (AI infra, DevTools, distributed systems, fintech, B2B SaaS)?
 2. Tech Stack & Problem Synergy (30 pts): Can the candidate's core skills directly solve their immediate technical challenges?
-3. Growth & Backing Signal (25 pts): YC batch, reputable venture backers, strong founder pedigree, or high traction.
+3. Growth, Hiring & Backing Signal (25 pts): Active open engineering roles, YC batch, reputable venture backers, or real traction. If Opportunity Type is not 'job_posting' and Hiring Signal is NOT verified, deduct up to 25 points (solo side projects without hiring intent should score below {effective_min_score}).
 4. Stage & Remote Fit (15 pts): Sweet-spot stage (Pre-Seed to Series C), founding/early engineer scope, and remote compatibility (especially India / Global remote).
 
 Threshold: A score >= {effective_min_score} yields decision 'PROCEED', otherwise 'DROP'.
 
-Evaluate objectively. Provide concrete reasoning, key synergies, potential risks, and a personalized hook for outreach.
+Evaluate objectively. Provide concrete reasoning, key synergies, potential risks, and a specific personalized hook grounded in their actual product/blog/job details (NOT a generic restatement of the title).
 """
 
     result = await client.generate_structured(
@@ -190,6 +202,17 @@ Evaluate objectively. Provide concrete reasoning, key synergies, potential risks
         response_schema=FitEvaluationResult,
         use_smart=True,
     )
+
+    # Hard guard: if we actually checked their site (pages_read > 0) for a non-job posting
+    # and found zero hiring signal, cap score below threshold so we don't spam non-hiring makers.
+    if (
+        opportunity_type != "job_posting"
+        and not company_data.hiring_signal_verified
+        and company_data.pages_read
+    ):
+        result.fit_score = min(result.fit_score, max(0, effective_min_score - 10))
+        if "No active hiring signal" not in " ".join(result.potential_risks):
+            result.potential_risks.append("No active hiring signal / careers page detected on website")
 
     # Double-check decision against threshold
     if result.fit_score < effective_min_score:
